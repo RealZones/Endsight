@@ -207,7 +207,7 @@ public final class PowderTracker {
         // Whatever is still buffered when the game closes.
         net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents.CLIENT_STOPPING.register(c -> flush());
         ClientReceiveMessageEvents.GAME.register((message, overlay) -> {
-            if (overlay) return;
+            if (overlay || !com.endsight.Servers.active()) return;
             String line = clean(message.getString());
             if (line.startsWith("You used Void Infusion")) {
                 Matcher m = INFUSION_FOR.matcher(line);
@@ -572,9 +572,12 @@ public final class PowderTracker {
                 String session = known ? "+" + compact(sample ? (t == 0 ? 0 : 2_100_000) : gain) : "—";
                 String hourly = known && (sample || activeMs >= 30_000)
                         ? compact(sample ? (t == 0 ? 0 : 8_200_000) : Math.round(gain * 3_600_000.0 / activeMs)) : "—";
-                String colour = t == 0 ? "§b" : "§d";
-                rows.add(new HudCard.Row(colour + TYPE[t] + " session", session));
-                rows.add(new HudCard.Row(TYPE[t] + "/h", "§b" + hourly));
+                // The powder's own colour on its name, in both of its rows, and nowhere
+                // else: the session label was cyan or pink, its rate label white and the
+                // rate value cyan, so colour said nothing about which numbers belonged together.
+                String name = (t == 0 ? "§b" : "§d") + TYPE[t] + "§r";
+                rows.add(new HudCard.Row(name + " session", session));
+                rows.add(new HudCard.Row(name + "/h", hourly));
             }
         }
         if (ready > 0) rows.add(new HudCard.Row("HOTD", ready + " ready", Theme.pos()));

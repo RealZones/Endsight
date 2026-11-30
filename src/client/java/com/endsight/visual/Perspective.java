@@ -49,7 +49,7 @@ public final class Perspective {
     }
 
     public static boolean active() {
-        return on && Minecraft.getInstance().player != null;
+        return on && com.endsight.Servers.active() && Minecraft.getInstance().player != null;
     }
 
     public static float yaw() {

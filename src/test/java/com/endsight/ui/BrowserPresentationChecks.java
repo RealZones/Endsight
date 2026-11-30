@@ -13,7 +13,7 @@ public final class BrowserPresentationChecks {
         List<Module> originals = registry.all();
         FeatureCatalog.publicLayout(registry);
         yes(registry.all() == originals, "presentation replaced the backend snapshot");
-        yes(registry.count(null, "") == 36, "expected thirty-six complete browser entries");
+        yes(registry.count(null, "") == 44, "expected forty-four complete browser entries (Drop Alerts out of Notifications)");
         yes(registry.categories().equals(List.of("Slayers", "The End", "Dungeons", "Mining", "Inventory", "Chat", "General")), "activity order changed");
         yes(registry.favorites().values().stream().mapToInt(List::size).sum() == 4, "priority favorites missing");
         Module tracking = find(registry, "page.slayerTracking");
@@ -46,7 +46,7 @@ public final class BrowserPresentationChecks {
         long otherKeyMatches = registry.grouped(null, "key").values().stream().flatMap(List::stream).count();
         yes(otherKeyMatches <= 2, "a search for key listed pages only for their keybinds");
         yes(!registry.categories().contains("Loadouts"), "removed category remained visible");
-        yes(registry.count(null, "Door Highlight") == 0, "removed feature remained searchable");
+        yes(registry.count("Dungeons", "Door Highlight") == 1, "door highlight is missing from Dungeons search");
 
         registry.toggleFavorite("page.slayerTracking");
         registry.browserView("Slayers");
@@ -65,16 +65,20 @@ public final class BrowserPresentationChecks {
     }
 
     private static Module stub(String id) {
-        String title = switch (id) { case "slayer.timer" -> "Slayer Tracker"; case "slayer.profit" -> "Slayer Profit"; default -> id; };
+        String title = switch (id) { case "slayer.timer" -> "Slayer Tracker"; case "slayer.profit" -> "Slayer Profit"; case "dungeon.doors" -> "Door Highlight"; default -> id; };
         Module module = Module.placeholder(id, title, "Saved backend descriptor", "Original", new ArrayList<>(List.of(Setting.demoToggle("Persisted option", "Existing saved label", true))));
         module.setEnabled().accept(true);
         return module;
     }
 
     private static ModuleRegistry fixture() {
-        String ids = "slayer.timer slayer.profit slayer.boss slayer.spawnMarker slayer.revenantTiles zealot.tracker dragon.bossdrops dragon.timer qol.eyeguard dragon.protector goop.timer tracker.goop visual.beacon visual.shinyNodes tracker.caches qol.math dungeon.map dungeon.keys dungeon.threeWeirdos dungeon.ticTacToe dungeon.quiz dungeon.icePath dungeon.iceFill dungeon.creeperBeams dungeon.bloodRoom dungeon.terminals mining.session mining.powder storage.forge storage.preview hud.inventoryPreview storage.recipes visual.rarity visual.inventoryGlass qol.slotLock qol.armorguard qol.lootChat qol.abilityspam qol.copychat hud.armor hud.activePet hud.stats visual.cooldowns visual.fullbright visual.perspective visual.camera visual.animations dungeon.roomGlow visual.explosionParticles qol.damage visual.etherwarp alerts dragon.loot qol.commands qol.hotdButton social.discord";
+        String ids = "slayer.timer slayer.profit slayer.boss slayer.spawnMarker slayer.revenantTiles zealot.tracker dragon.bossdrops dragon.timer qol.eyeguard dragon.protector goop.timer tracker.goop visual.beacon visual.shinyNodes tracker.caches qol.math dungeon.map dungeon.keys dungeon.threeWeirdos dungeon.ticTacToe dungeon.quiz dungeon.icePath dungeon.iceFill dungeon.creeperBeams dungeon.bloodRoom dungeon.terminals mining.session mining.powder storage.forge storage.preview hud.inventoryPreview storage.recipes visual.rarity visual.inventoryGlass qol.slotLock qol.armorguard qol.lootChat qol.abilityspam qol.copychat hud.armor hud.activePet hud.stats visual.cooldowns visual.fullbright visual.noFog visual.perspective visual.camera visual.animations dungeon.roomGlow visual.explosionParticles qol.damage visual.etherwarp alerts dragon.loot qol.commands qol.hotdButton social.discord";
         ModuleRegistry registry = new ModuleRegistry();
-        for (String id : (ids + " dragon.hitboxes qol.autoclicker").split(" ")) registry.add(stub(id));
+        registry.add(stub("dungeon.doors"));
+        registry.add(stub("dungeon.session"));
+        registry.add(stub("dungeon.livid"));
+        registry.add(stub("dungeon.essenceShop"));
+        for (String id : (ids + " dragon.hitboxes qol.autoclicker tracker.goopFarm visual.noItemReset item_customize").split(" ")) registry.add(stub(id));
         return registry;
     }
 

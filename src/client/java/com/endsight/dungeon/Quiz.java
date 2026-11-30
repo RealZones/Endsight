@@ -6,7 +6,6 @@ import com.endsight.zealots.Zealots;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
-import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
 import net.fabricmc.fabric.api.event.player.AttackBlockCallback;
 import net.fabricmc.fabric.api.event.player.AttackEntityCallback;
 import net.fabricmc.fabric.api.event.player.UseBlockCallback;
@@ -73,9 +72,6 @@ public final class Quiz {
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> { BOOK.save(); reset(); });
         ClientReceiveMessageEvents.GAME.register((message, overlay) -> { if (!overlay) chat(message.getString()); });
         ClientTickEvents.END_CLIENT_TICK.register(Quiz::tick);
-        // The tracer starts at the camera, so it is redrawn every frame; the box is drawn
-        // from the tick, which is also what shows in the test client.
-        LevelRenderEvents.BEFORE_GIZMOS.register(context -> drawTracer());
         // Which answer you picked. Left or right click, block or label: whichever the
         // server takes, the nearest label to it is the option.
         UseBlockCallback.EVENT.register((player, level, hand, hit) -> {
@@ -104,6 +100,7 @@ public final class Quiz {
     private static void endQuestion() {
         question = null; index = 0; options = List.of(); answer = null; marked = null;
         pendingQuestion = null; pendingOption = null; unsaid = false;
+        ticks = 0;
     }
 
     private static void chat(String raw) {
@@ -111,6 +108,7 @@ public final class Quiz {
         if (!enabled || mc.level == null || mc.player == null || !DungeonContext.active()) return;
         if (!loaded) { BOOK.load(file()); loaded = true; }
         String line = Zealots.strip(raw).trim();
+        if (com.endsight.dragons.DragonTimer.isPlayerChat(line)) return;
         boolean asked = ASKING.feed(line);
         // Not reset(): that clears ASKING, and on the room's first question this line is
         // the one that just completed it. The test room caught that as "Quiz #0".
@@ -180,7 +178,7 @@ public final class Quiz {
         String worked = QuizLogic.worked(question, System.currentTimeMillis());
         String head = "§5Quiz §8#" + index + " §7- ";
         if (answer != null) {
-            boolean deduced = worked == null && !answer.equals(QuizLogic.resolve(BOOK.answer(question), options));
+            boolean deduced = worked == null && BOOK.byElimination(question, options);
             mc.player.sendSystemMessage(Component.literal(head + "§a" + answer + (deduced ? " §8(by elimination)" : "")));
         } else {
             var out = BOOK.excluded(question).stream().map(QuizLogic::option).distinct().toList();
@@ -196,18 +194,21 @@ public final class Quiz {
         if (unsaid) say(mc);
         if (answer == null) { marked = null; return; }
         // The labels can arrive a moment after the chat lines; look again four times a second.
-        if (marked == null || ++ticks % 5 == 0) marked = blockUnder(mc, answer);
-        if (!highlight || marked == null) return;
-        Gizmos.cuboid(new AABB(marked).inflate(.02),
+        if (--ticks <= 0) { ticks = 5; marked = blockUnder(mc, answer); }
+        if (marked == null) return;
+        if (highlight) Gizmos.cuboid(new AABB(marked).inflate(.02),
                 GizmoStyle.strokeAndFill(0xFF55FF55, 2.5f, 0x5055FF55));
+        // Tick submissions enter the frame's gizmo snapshot; a later render callback
+        // left the tracer absent even while the answer box was visible.
+        drawTracer();
     }
 
     /** The label standing over this option's block, nearest you, or null. */
     private static Entity labelFor(Minecraft mc, String option) {
         Entity best = null;
         double nearest = 24 * 24;
-        for (Entity entity : mc.level.entitiesForRendering()) {
-            if (entity instanceof Player) continue;
+        for (Entity entity : mc.level.getEntities(mc.player, mc.player.getBoundingBox().inflate(24),
+                e -> !(e instanceof Player) && (e instanceof Display.TextDisplay || e.hasCustomName()))) {
             String text = label(entity);
             if (!QuizLogic.lettered(text) || !option.equals(QuizLogic.option(text))) continue;
             double distance = entity.distanceToSqr(mc.player);
@@ -253,12 +254,7 @@ public final class Quiz {
     private static void drawTracer() {
         Minecraft mc = Minecraft.getInstance();
         if (!tracer || !active || marked == null || mc.level != world) return;
-        // Same shape as the Revenant tile tracer: start a little ahead of and below the
-        // camera so the line reads as coming from the player, not the eye.
-        var camera = mc.gameRenderer.getMainCamera();
-        Vec3 eye = camera.position();
-        var forward = camera.forwardVector();
-        Vec3 from = eye.add(forward.x() * .8, forward.y() * .8 - .45, forward.z() * .8);
+        Vec3 from = com.endsight.visual.Tracer.from(mc);
         Vec3 to = Vec3.atCenterOf(marked);
         Gizmos.line(from, to, 0x3055FF55, 6f);
         Gizmos.line(from, to, 0xCC55FF55, 1.8f);

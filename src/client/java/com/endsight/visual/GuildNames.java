@@ -43,8 +43,8 @@ public final class GuildNames {
     private static final int KNOWN_MAX = 600;
 
     public static void init() {
-        ClientReceiveMessageEvents.GAME.register((message, overlay) -> { if (!overlay) learn(message); });
-        ClientReceiveMessageEvents.MODIFY_GAME.register((message, overlay) -> overlay ? message : modify(message));
+        ClientReceiveMessageEvents.GAME.register((message, overlay) -> { if (!overlay && com.endsight.Servers.active()) learn(message); });
+        ClientReceiveMessageEvents.MODIFY_GAME.register((message, overlay) -> overlay || !com.endsight.Servers.active() ? message : modify(message));
     }
 
     private static Component modify(Component message) {

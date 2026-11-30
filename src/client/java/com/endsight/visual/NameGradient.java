@@ -62,7 +62,7 @@ public final class NameGradient {
     /** On this server players' chat arrives as system lines, so GAME is where a new one shows up. */
     public static void init() {
         ClientReceiveMessageEvents.GAME.register((message, overlay) -> {
-            if (!overlay) observe(message);
+            if (!overlay && com.endsight.Servers.active()) observe(message);
         });
     }
 

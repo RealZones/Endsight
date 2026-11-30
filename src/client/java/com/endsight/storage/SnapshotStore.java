@@ -73,12 +73,12 @@ public final class SnapshotStore {
                 loaded = true;
             }
             if (dirty && System.currentTimeMillis() - lastSave > SAVE_EVERY_MS) {
-                save();
+                save(false);
             }
         });
 
         ClientLifecycleEvents.CLIENT_STOPPING.register(client -> {
-            if (dirty) save();
+            if (dirty) save(true);
         });
     }
 
@@ -139,7 +139,7 @@ public final class SnapshotStore {
 
     // ── writing ───────────────────────────────────────────────────────────────
 
-    private static void save() {
+    private static void save(boolean wait) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null) return;
 
@@ -171,10 +171,9 @@ public final class SnapshotStore {
             root.putString(SERVER, serverKey());
             root.put(PAGES, pages);
 
-            Path path = file();
-            Files.createDirectories(path.getParent());
-            NbtIo.writeCompressed(root, path);
-        } catch (IOException | RuntimeException e) {
+            if (wait) BackgroundNbt.writeAndWait(root, file(), "snapshots");
+            else BackgroundNbt.write(root, file(), "snapshots");
+        } catch (RuntimeException e) {
             System.err.println("[Endsight] could not write snapshots: " + e);
         }
     }

@@ -43,6 +43,8 @@ import java.util.Optional;
 
 /** Own completed Cache openings, with all rewards retained regardless of mob family. */
 public final class CacheTracker {
+    /** Where this tracker prices items you have not priced yourself; see NpcPrices.MARKET_MODES. */
+    private static String prices = "Median";
     private static final String ID = "tracker.caches";
     /** Opening one spends it, and selling it was the other choice, so that is what profit is measured against. */
     public static final String COST_ITEM = "Crypt Cache";
@@ -65,6 +67,8 @@ public final class CacheTracker {
         return new Module(ID, "Cache Tracker", "Crypt Caches opened and every reward, in your usual drop order.",
                 "The End", () -> enabled, value -> { enabled = value; if (!value) resetSource(); }, List.of(
                 new Setting.Choice("Period", "Show this session or saved totals.", List.of("Session", "All Time"), () -> period, value -> period = value),
+                new Setting.Choice("Prices", "Market price for items you have not priced yourself.",
+                        com.endsight.qol.NpcPrices.MARKET_MODES, () -> prices, v -> prices = v),
                 new Setting.Toggle("Compact list", "Show five drops; /drops cache lists every item.", () -> compact, value -> compact = value),
                 new Setting.Action("Drop prices", "Set what each reward is worth.", "Edit", com.endsight.dragons.DropPricesScreen::openCache),
                 new Setting.Action("Reset session", "Clear this session without changing saved totals.", "Reset", ledger::resetSession),
@@ -73,8 +77,8 @@ public final class CacheTracker {
 
     public static void init() {
         load();
-        ClientReceiveMessageEvents.GAME.register((message, overlay) -> { if (!overlay) message(formatted(message)); });
-        ClientReceiveMessageEvents.GAME_CANCELED.register((message, overlay) -> { if (!overlay) message(formatted(message)); });
+        ClientReceiveMessageEvents.GAME.register((message, overlay) -> { if (!overlay && com.endsight.Servers.active()) message(formatted(message)); });
+        ClientReceiveMessageEvents.GAME_CANCELED.register((message, overlay) -> { if (!overlay && com.endsight.Servers.active()) message(formatted(message)); });
         ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> resetSource());
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> { resetSource(); save(); });
         ClientLifecycleEvents.CLIENT_STOPPING.register(client -> save());
@@ -232,7 +236,7 @@ public final class CacheTracker {
         rows.add(new HudCard.Row("Opened", String.format(Locale.ROOT, "%,d", counts.opened)));
         if (counts.opened > 0) {
             counts.drops.keySet().forEach(NpcPrices::track);
-            var takings = NpcPrices.takings(counts.drops, COST_ITEM, counts.opened);
+            var takings = NpcPrices.takings(counts.drops, COST_ITEM, counts.opened, prices);
             String unknown = takings.unpriced() ? " §7+ ?" : "";
             int colour = takings.profit() < 0 ? Theme.neg() : Theme.pos();
             rows.add(new HudCard.Row("Profit", NpcPrices.coins(takings.profit()) + unknown, colour));

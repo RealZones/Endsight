@@ -40,7 +40,7 @@ public final class AbilitySpam {
 
     private static boolean enabled = true;
     private static String mode = STACK;
-    private static boolean goopBoss;
+    private static boolean goopBoss, voidgloom;
 
     /** The line currently standing in for the refusals, and how many it stands for. */
     private static Component stacked;
@@ -48,8 +48,8 @@ public final class AbilitySpam {
     private static int count;
 
     public static Module module() {
-        return new Module("qol.abilityspam", "Ability Spam",
-                "Stack ability messages and hide Goop boss chat.", "Chat",
+        return new Module("qol.abilityspam", "Chat Spam",
+                "Stack ability messages and hide boss fight chat.", "Chat",
                 () -> enabled, v -> enabled = v,
                 List.of(
                         new Setting.Choice("Mode",
@@ -57,16 +57,20 @@ public final class AbilitySpam {
                                 List.of(STACK, HIDE), () -> mode, v -> mode = v),
                         new Setting.Toggle("Goop boss",
                                 "Hide dialogue and warnings; keep placer, results and loot.",
-                                () -> goopBoss, v -> goopBoss = v)));
+                                () -> goopBoss, v -> goopBoss = v),
+                        new Setting.Toggle("Enderman slayer",
+                                "Hide shield, beam, glyph and split lines; keep spawn, kill and loot.",
+                                () -> voidgloom, v -> voidgloom = v)));
     }
 
     public static void init() {
         ClientReceiveMessageEvents.ALLOW_GAME.register((message, overlay) -> {
-            if (!enabled || overlay) return true;
+            if (!enabled || overlay || !com.endsight.Servers.active()) return true;
             String line = Zealots.strip(message.getString()).trim();
             // Boss narration is hidden as a whole, even when ability refusals
             // are set to Stack. Loot and normal player chat still pass through.
             if (goopBoss && goopMessage(line)) return false;
+            if (voidgloom && VoidgloomChat.hide(line)) return false;
             String kind = line.startsWith(COOLDOWN) ? COOLDOWN
                     : line.equals(SALVATION_MISS) ? SALVATION_MISS : null;
             if (kind == null) return true;

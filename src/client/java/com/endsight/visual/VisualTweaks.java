@@ -11,6 +11,7 @@ public final class VisualTweaks {
     private VisualTweaks() { }
 
     private static final Module LIGHT = Fullbright.module();
+    private static final Module FOG = NoFog.module();
     private static final Module GLASS = InventoryGlass.module();
     private static final Module PARTICLES = ExplosionParticles.module();
     private static final Module NODES = ShinyNodes.module();
@@ -20,9 +21,10 @@ public final class VisualTweaks {
 
     public static Module module() {
         return Module.group("visual.tweaks", "Visual Tweaks",
-                "Lighting, glass inventories, particles and visible End nodes.", "Visual", List.of(
+                "Lighting, fog, glass inventories, particles and visible End nodes.", "Visual", List.of(
                 new Setting.Section("Controls"),
                 new Setting.Toggle("Fullbright", LIGHT.description(), LIGHT.enabled(), LIGHT.setEnabled()),
+                new Setting.Toggle("No Fog", FOG.description(), FOG.enabled(), FOG.setEnabled()),
                 new Setting.Toggle("Glass Inventory", GLASS.description(), GLASS.enabled(), GLASS.setEnabled()),
                 new Setting.Slider("Glass opacity", GLASS_OPACITY.description(),
                         GLASS_OPACITY.min(), GLASS_OPACITY.max(), GLASS_OPACITY.step(),
@@ -38,6 +40,8 @@ public final class VisualTweaks {
                 new Setting.Section("Individual keybinds"),
                 new Setting.KeyAction(Keybinds.moduleId(LIGHT), "Fullbright key", "Keep or change the old module key.",
                         "Toggle", LIGHT::toggle),
+                new Setting.KeyAction(Keybinds.moduleId(FOG), "No Fog key", "Toggles the fog.",
+                        "Toggle", FOG::toggle),
                 new Setting.KeyAction(Keybinds.moduleId(GLASS), "Glass key", "Keep or change the old module key.",
                         "Toggle", GLASS::toggle),
                 new Setting.KeyAction(Keybinds.moduleId(PARTICLES), "Explosion key", "Keep or change the old module key.",

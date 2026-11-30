@@ -112,7 +112,7 @@ public final class Protector {
         ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> reset());
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> reset());
         ClientReceiveMessageEvents.GAME.register((message, overlay) -> {
-            if (overlay) return;
+            if (overlay || !com.endsight.Servers.active()) return;
             onLine(plain(message));
         });
         ClientTickEvents.END_CLIENT_TICK.register(Protector::readTab);
@@ -276,7 +276,7 @@ public final class Protector {
         int completed = alive ? KILL_GOAL : completedKills(tier, tierMax, remaining);
         String counter = sample ? "169 / 200"
                 : fresh && completed >= 0 && killGoal > 0 ? String.format(Locale.ROOT, "%,d / 200", completed) : "— / 200";
-        List<HudCard.Row> rows = List.of(new HudCard.Row("Kills", counter, Theme.obs()));
+        List<HudCard.Row> rows = List.of(new HudCard.Row("Kills", counter));
         String status = alive ? "Alive" : !sample && resting ? "Resting"
                 : (sample || tier > 0) ? "Rising " + (sample ? 4 : tier) + "/5" : "Rising";
         return TrackerHud.draw(g, font, x, y, label, status,

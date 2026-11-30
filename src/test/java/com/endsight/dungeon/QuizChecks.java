@@ -33,6 +33,12 @@ public final class QuizChecks {
         check("289 Fairy Souls".equals(QuizLogic.option("§6ⓐ §a289 Fairy Souls.")), "colour codes on a label are ignored");
         check(!QuizLogic.lettered("Question #3") && !QuizLogic.lettered("Oruo the Omniscient"), "other names are not options");
         check("Storm".equals(QuizLogic.option("C Storm")), "an old book's lettered answer still reads bare");
+        check("Pat".equals(QuizLogic.option("Ⓒ Pat.")) && QuizLogic.lettered("Ⓒ Pat."),"uppercase circled options");
+        check("Kat".equals(QuizLogic.option("[B] Kat")) && QuizLogic.lettered("[B] Kat"),"bracketed options");
+        check("Jamie".equals(QuizLogic.option("A) Jamie")) && QuizLogic.lettered("A) Jamie"),"punctuated options");
+        asking.feed("Question #3");asking.feed("What is the status of Maxor, Storm,");asking.feed("Goldor, and Necron?");
+        asking.feed("Ⓐ Professor");asking.feed("[B] The Wither Lords");
+        check(asking.feed("C) Necromancer Lord") && asking.text().equals("What is the status of Maxor, Storm, Goldor, and Necron?"),"wrapped question and mixed option markers");
 
         // -- verdicts, and whose they are ----------------------------------------------
         check(QuizLogic.ruling("§4[STATUE] Oruo the Omniscient§r§f: §r§dImFear §r§aanswered §r§6Question #1 §r§acorrectly!")
@@ -76,9 +82,9 @@ public final class QuizChecks {
                 List.of("Professor", "The Wither Lords", "Necromancer Lord"))), "a lore answer");
         check("Kat".equals(bundled.deduce("What is the name of the person that upgrades pets?", List.of("Jamie", "Kat", "Elle"))),
                 "another accepted answer");
-        check(bundled.deduce("Which of these enemies does not spawn in the Spider's Den?",
-                List.of("Zombie Spider", "Voracious Spider", "Splitter Spider")) == null,
-                "a stored answer the room is not showing names nothing");
+        check("Zombie Spider".equals(bundled.deduce("Which of these enemies does not spawn in the Spider's Den?",
+                List.of("Zombie Spider", "Voracious Spider", "Splitter Spider"))),
+                "the full answer pool covers another outsider variant");
         // Either of two answers, whichever the room shows.
         check("Wither Skeleton".equals(bundled.deduce("Which of these enemies does not spawn in the Spider's Den?",
                 List.of("Wither Skeleton", "Voracious Spider", "Splitter Spider"))), "first of two answers when shown");
@@ -148,6 +154,32 @@ public final class QuizChecks {
         check(k2.excluded(q).size() == 2 && "Kat".equals(k2.answer("Settled?")), "exclusions and answers come back from the file");
         check(!Files.readString(f2).contains("settled? !="), "a solved question writes no exclusion line");
 
+        QuizLogic.Book variants=new QuizLogic.Book();variants.load(Files.createTempDirectory("quiz-variants").resolve("book.txt"));
+        String dragon="Which of these is not a dragon in the End?";
+        variants.learn(dragon,"Stable Dragon");
+        check("Stable Dragon".equals(variants.deduce(dragon,List.of("Wise Dragon","Stable Dragon","Strong Dragon"))),"local confirmed variant wins");
+        check("Weak Dragon".equals(variants.deduce(dragon,List.of("Wise Dragon","Weak Dragon","Strong Dragon"))),"bundled variant works when a learned alternative is absent");
+        QuizLogic.Book alternatives=new QuizLogic.Book();alternatives.load(null);
+        check(alternatives.deduce(dragon,List.of("Weak Dragon","Stable Dragon","Strong Dragon"))==null,"two known alternatives are ambiguous");
+        check("Ghast".equals(alternatives.deduce("Which of these monsters only spawns at night?",List.of("Ghast","Zombie","Spider"))),"night question supports the observed Ghast variant");
+        check("Zombie Villager".equals(alternatives.deduce("Which of these monsters only spawns at night?",List.of("Zombie Villager","Zombie","Spider"))),"night question retains Zombie Villager variant");
+        check("12 Fairy Souls".equals(alternatives.deduce("How many Fairy Souls are there in the End?",List.of("10 Fairy Souls","12 Fairy Souls","15 Fairy Souls"))),"End count preserves the observed answer");
+        check("61 Minions".equals(alternatives.deduce("How many unique minions are there?",List.of("60 Minions","61 Minions","62 Minions"))),"confirmed minion count bundled");
+        check("Pat".equals(QuizLogic.resolve("pat",List.of("Jamie","Pat","Rick"))),"option spelling is normalized");
+        alternatives.exclude(dragon,"Weak Dragon");
+        check(alternatives.deduce(dragon,List.of("Weak Dragon","Wise Dragon","Strong Dragon"))==null,"excluded bundled alternative cannot return");
+        check("Cave Spider".equals(alternatives.deduce("Which of these enemies does not spawn in the Spider's Den?",List.of("Cave Spider","Voracious Spider","Splitter Spider"))),"full outsider pool");
+        check("Dashing Spooder".equals(alternatives.deduce("Which of these enemies does not spawn in the Spider's Den?",List.of("Dashing Spooder","Voracious Spider","Splitter Spider"))),"unusual outsider spelling retained");
+        check("12".equals(alternatives.deduce("How many Fairy Souls does the End have?",List.of("10","12","15"))),"short numeric options and alternate wording");
+        check("7 Fairy Souls".equals(alternatives.deduce("How many Fairy Souls can be found in the Dungeon Hub?",List.of("7 Fairy Souls","80 Fairy Souls","12 Fairy Souls"))),"Dungeon Hub wins over Hub");
+        check("Wool Weaver".equals(alternatives.deduce("Which vendor in the Hub sells stained glass?",List.of("Wool Weaver","Kat","Jamie"))),"vendor wording variant");
+        check("Kat".equals(alternatives.deduce("Who upgrades your pets?",List.of("Wool Weaver","Kat","Jamie"))),"pet wording variant");
+        check("61".equals(alternatives.deduce("How many unique minions are there?",List.of("60","61","62"))),"numeric minion options");
+        check(!alternatives.byElimination("Who upgrades your pets?",List.of("Wool Weaver","Kat","Jamie")),"a family answer is not called elimination");
+        check(k2.byElimination(q,opts),"two wrong rulings identify an elimination answer");
+        check(alternatives.deduce("Which enemy does not spawn in the dungeon?",List.of("Zombie Spider","Wither Skeleton","Cave Spider"))==null,"outsider rule does not leak into other locations");
+        for(String outsider:List.of("Cave Spider","Dashing Spooder","Wither Skeleton","Broodfather","Night Spider","Zombie Spider","Flame Spider","Lonely Spider","Crypt Lurker"))
+            check(outsider.equals(alternatives.deduce("Which of these enemies does not spawn in the Spider's Den?",List.of(outsider,"Voracious Spider","Splitter Spider"))),"outsider coverage: "+outsider);
         System.out.println(checks + " quiz checks passed");
     }
 

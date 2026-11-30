@@ -20,7 +20,7 @@ import java.util.regex.Pattern;
  * They started scattered - the miniboss call lived on the slayer module, the Protector
  * one on the dragon module - and that was already wrong at two: to find out what could
  * interrupt you, you had to open every module and read its settings. General alerts
- * get a page of their own. The Slayer quest popup sits beside its chat reminder.
+ * get a page of their own.
  *
  * The appearance settings live here for the same reason: one popup is drawn at a time,
  * so there is exactly one size and one opacity, and nobody should be able to set them
@@ -37,7 +37,6 @@ public final class Alerts {
 
     private static boolean miniboss = true;
     private static boolean slayerBoss = true;
-    private static boolean slayerQuest = true;
     private static boolean protector = true;
     private static boolean fireball = true;
     private static boolean fullInventory = true;
@@ -53,7 +52,6 @@ public final class Alerts {
      */
     private static final Pattern FIREBALL = Pattern.compile("^\\[BOSS\\] .*Dragon: .*FIREBALL");
     private static final Pattern STASH = Pattern.compile("You have ([\\d,]+) materials stashed away!!");
-    private static final String START_SLAYER_QUEST = "Start Slayer Quest";
     private static final int ORANGE = 0xFFFFAA00;
     private static final int YELLOW = 0xFFFFEE55;
     /** Whether the inventory was full last tick, so the alert fires once per filling. */
@@ -111,10 +109,10 @@ public final class Alerts {
         net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents.DISCONNECT.register(
                 (handler, client) -> clearGoopBait());
         ClientReceiveMessageEvents.GAME_CANCELED.register((message, overlay) -> {
-            if (!overlay && GOOP_BAIT.chat(message.getString(), System.currentTimeMillis())) Alert.clear("GOOP BAIT");
+            if (!overlay && com.endsight.Servers.active() && GOOP_BAIT.chat(message.getString(), System.currentTimeMillis())) Alert.clear("GOOP BAIT");
         });
         ClientReceiveMessageEvents.GAME.register((message, overlay) -> {
-            if (overlay) return;
+            if (overlay || !com.endsight.Servers.active()) return;
             String line = Zealots.strip(message.getString()).trim();
             if (GOOP_BAIT.chat(line, System.currentTimeMillis())) Alert.clear("GOOP BAIT");
             if (!enabled) return;
@@ -164,16 +162,6 @@ public final class Alerts {
     }
 
     // ── what the modules ask ──────────────────────────────────────────────────
-
-    public static Setting.Toggle slayerQuestSetting() {
-        return new Setting.Toggle(START_SLAYER_QUEST,
-                "Show a popup when you fight in a slayer area without an active quest.",
-                () -> slayerQuest, v -> slayerQuest = v);
-    }
-
-    public static void slayerQuest() {
-        if (enabled && slayerQuest) fire(START_SLAYER_QUEST, "", YELLOW, 1f);
-    }
 
     public static void goopBaitTab(String text) {
         long now = System.currentTimeMillis();

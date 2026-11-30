@@ -51,8 +51,9 @@ public final class Keybinds {
      * used to get one, so the Keybinds page was mostly Ice Path and Math Solver, features
      * nobody turns on and off by key.
      */
-    private static final Set<String> SWITCHES = Set.of("module.qol.autoclicker", "module.visual.fullbright",
-            "module.visual.explosionParticles", "module.dragon.hitboxes", "module.visual.perspective", "module.visual.camera");
+    private static final Set<String> SWITCHES = Set.of("module.qol.autoclicker", "module.visual.fullbright", "module.visual.noFog",
+            "module.visual.explosionParticles", "module.dragon.hitboxes", "module.visual.perspective", "module.visual.camera",
+            "module.dragon.loot");
 
     /**
      * Whether a key belongs on the pages. A real action always does; a module's switch only if

@@ -13,6 +13,7 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
  * Animations: the held item's place, size and swing in first person.
@@ -43,5 +44,11 @@ abstract class HeldItemAnimationsMixin {
     @Inject(method = "swingArm", at = @At("HEAD"), cancellable = true)
     private void endsight$swing(float swingProgress, PoseStack poseStack, int side, HumanoidArm arm, CallbackInfo ci) {
         if (Animations.swing(poseStack, arm, swingProgress)) ci.cancel();
+    }
+
+    /** No Item Reset: the same item with rewritten lore is swapped in without the equip dip. */
+    @Inject(method = "shouldInstantlyReplaceVisibleItem", at = @At("HEAD"), cancellable = true)
+    private void endsight$noReset(ItemStack shown, ItemStack held, CallbackInfoReturnable<Boolean> cir) {
+        if (com.endsight.visual.NoItemReset.sameItem(shown, held)) cir.setReturnValue(true);
     }
 }

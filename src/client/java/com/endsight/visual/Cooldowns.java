@@ -239,7 +239,7 @@ public final class Cooldowns {
             lastUsed = used;
         });
         ClientReceiveMessageEvents.GAME.register((message, overlay) -> {
-            if (!enabled || overlay) return;
+            if (!enabled || overlay || !com.endsight.Servers.active()) return;
             String line = Zealots.strip(message.getString()).trim();
             if (line.startsWith("HOWL!")) start(TUBA);
             // "☠ Soulcry! +250 ⫽ Ferocity against Endermen for 4s." on every use, where
@@ -256,9 +256,9 @@ public final class Cooldowns {
                 for (Timer t : TIMERS) if (t == DRILL ? drillInHand : used.contains(t.ability)) start(t);
             } else sync(line);
         });
-        // The early-press line is one Ability Spam hides, so it arrives cancelled.
+        // The early-press line is one Chat Spam hides, so it arrives cancelled.
         ClientReceiveMessageEvents.GAME_CANCELED.register((message, overlay) -> {
-            if (enabled && !overlay) sync(Zealots.strip(message.getString()).trim());
+            if (enabled && !overlay && com.endsight.Servers.active()) sync(Zealots.strip(message.getString()).trim());
         });
         HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("endsight", "cooldowns"), (g, delta) -> draw(g));
         HudLayout.register("cooldown.abilities", "Ability Cooldowns", 0.5f, 0.72f, Cooldowns::drawAbilities);

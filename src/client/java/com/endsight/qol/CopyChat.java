@@ -58,7 +58,7 @@ public final class CopyChat {
 
     public static void init() {
         ClientReceiveMessageEvents.GAME.register((message, overlay) -> {
-            if (!enabled || !drops || overlay) return;
+            if (!enabled || !drops || overlay || !com.endsight.Servers.active()) return;
             Drops.Drop d = Drops.parse(message.getString());
             if (d == null || !Drops.passes(d, minTier)) return;
             Minecraft.getInstance().keyboardHandler.setClipboard(d.item());

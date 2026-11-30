@@ -335,4 +335,65 @@ public final class Draw {
             );
         }
     }
+
+    /**
+     * The on/off switch, 20 by 10. The module rows and the settings pages each drew their
+     * own: one rounded the knob's travel and kept it white, the other truncated it and
+     * faded it from dim. The truncation landed the knob's last unit late, and the same
+     * control looked different depending on where you met it.
+     */
+    public static void toggle(GuiGraphicsExtractor g, int x, int y, float t) {
+        roundedRect(g, x, y, 20, 10, 5, lerp(Theme.line(), Theme.accent(), t));
+        roundedRect(g, x + 1 + Math.round(10 * t), y + 1, 8, 8, 4, lerp(Theme.dim(), Theme.text(), t));
+    }
+
+    /**
+     * A vertical scrollbar, 3 wide, shared by the browser and /pv. They had one each: /pv's
+     * was 2 wide in the accent, the browser's 3 wide in the line colour, on panels that are
+     * meant to read as one product. {@code hot} is 0..1, hovered or dragged.
+     *
+     * @return the thumb's top, so a drag can grab it where it was clicked
+     */
+    public static int scrollbar(GuiGraphicsExtractor g, int x, int top, int track, int max, float scroll, float hot) {
+        int thumb = scrollThumb(track, max);
+        int y = top + Math.round((track - thumb) * Math.max(0f, Math.min(1f, scroll / Math.max(1, max))));
+        if (g != null) {
+            roundedRect(g, x, top, 3, track, 1, Theme.hair());
+            roundedRect(g, x, y, 3, thumb, 1, lerp(Theme.line(), Theme.muted(), hot));
+        }
+        return y;
+    }
+
+    public static int scrollThumb(int track, int max) {
+        return Math.min(track, Math.max(20, track * track / Math.max(1, track + max)));
+    }
+
+    /** The scroll a thumb grabbed {@code grab} units below its top lands on with the cursor at {@code my}. */
+    public static int scrollFromThumb(int top, int track, int max, int my, int grab) {
+        int room = Math.max(1, track - scrollThumb(track, max));
+        return Math.max(0, Math.min(max, Math.round((my - grab - top) * max / (float) room)));
+    }
+
+    /**
+     * A text cursor that holds still while you type and only blinks once you stop. There were
+     * four, each with its own period, none of which reset on a keystroke, so the cursor could
+     * be off at the very moment a letter appeared beside it. Watches the text and the
+     * position itself, so no input handler has to remember to poke it.
+     */
+    public static final class Caret {
+        private String text;
+        private int pos = -1;
+        private long at;
+
+        public boolean on(String value, int cursor) {
+            long now = System.currentTimeMillis();
+            if (!value.equals(text) || cursor != pos) {
+                text = value;
+                pos = cursor;
+                at = now;
+            }
+            long t = now - at;
+            return t < 500 || ((t - 500) / 530) % 2 == 1;
+        }
+    }
 }

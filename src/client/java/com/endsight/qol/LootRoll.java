@@ -118,7 +118,7 @@ public final class LootRoll {
     public static void init() {
         LootRollDetails.init();
         ClientReceiveMessageEvents.ALLOW_GAME.register((message, overlay) -> {
-            if (overlay || sending || !(enabled || LootFilter.on())) return true;
+            if (overlay || sending || !(enabled || LootFilter.on()) || !com.endsight.Servers.active()) return true;
             String line = Zealots.strip(message.getString()).trim();
             long now = System.currentTimeMillis();
             // With nothing to fold, a [Debug] roll is the filter's, judged by itself.

@@ -62,7 +62,7 @@ public final class EyeGuard {
 
     public static void init() {
         UseBlockCallback.EVENT.register((player, level, hand, hit) -> {
-            if (!enabled) return InteractionResult.PASS;
+            if (!enabled || !com.endsight.Servers.active()) return InteractionResult.PASS;
             boolean eye = hand == InteractionHand.MAIN_HAND && eye(player.getItemInHand(hand));
             return GUARD.click(hit.getBlockPos(), eye, hand == InteractionHand.MAIN_HAND, System.currentTimeMillis(),
                     (long) (guardSeconds * 1000)) ? InteractionResult.FAIL : InteractionResult.PASS;

@@ -69,7 +69,7 @@ public final class ShinyNodes {
     }
 
     public static void particle(ClientboundLevelParticlesPacket packet) {
-        if (!enabled || Area.where() != Area.Where.END) return;
+        if (!enabled || !com.endsight.Servers.active() || Area.where() != Area.Where.END) return;
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null || mc.player == null || mc.level != currentLevel) return;
         ParticleOptions particle = packet.getParticle();

@@ -8,6 +8,7 @@ import com.endsight.ui.Setting;
 import net.minecraft.client.renderer.RenderPipelines;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
@@ -73,18 +74,24 @@ public final class DungeonMap {
     public static void init() {
         HudLayout.register(ID, "Dungeon Map", .02f, .16f, DungeonMap::drawAt);
         ClientTickEvents.END_CLIENT_TICK.register(DungeonMap::tick);
+        ClientPlayConnectionEvents.JOIN.register((handler, sender, mc) -> clear());
+        ClientPlayConnectionEvents.DISCONNECT.register((handler, mc) -> clear());
         // Dragsim names a puzzle or trap only as you walk in, so that moment is when we
         // know which room it is: the one under your own marker.
         ClientReceiveMessageEvents.GAME.register((message, overlay) -> {
             if (overlay || !enabled) return;
             String text = BloodRoomLogic.plain(message.getString());
+            Minecraft mc = Minecraft.getInstance();
+            if (DungeonContext.startsRun(text)) { clear(); world = mc.level; return; }
+            if (!DungeonContext.active()) return;
+            if (mc.level != world) { clear(); world = mc.level; }
             if (text.startsWith("PUZZLE! ")) {
                 String name = text.substring(8).split(" - ", 2)[0].trim();
                 if (!name.isEmpty()) pending.add(new Pending(name, DungeonRooms.Kind.PUZZLE, System.currentTimeMillis()));
             } else if (text.startsWith("TRAP ROOM!")) {
                 // The entry line gives no trap name, so the room is just "Trap".
                 pending.add(new Pending("Trap", DungeonRooms.Kind.TRAP, System.currentTimeMillis()));
-            } else if (text.startsWith("[BOSS] ") && !text.startsWith("[BOSS] The Watcher") && DungeonContext.active()) {
+            } else if (text.startsWith("[BOSS] ") && !text.startsWith("[BOSS] The Watcher")) {
                 // The fight opens with "[BOSS] Maxor: WELL WELL WELL...". The Watcher speaks
                 // as [BOSS] too, but from the blood room, mid-run; dragons talk the same way
                 // outside dungeons, where the context check keeps them out.
@@ -128,6 +135,10 @@ public final class DungeonMap {
         if (offhandId != null)
             candidates.add(new Candidate(offhandId.id(), offhand.getHoverName().getString(), true));
         Integer id = choose(candidates, selected == null ? null : selected.id());
+        if (selected != null && (id == null || id != selected.id())) {
+            // A different map is a different set of rooms, even in the same world.
+            labels.clear(); pending.clear(); motion.clear();
+        }
         selected = id == null ? null : new MapId(id);
         data = selected == null ? null : mc.level.getMapData(selected);
         place(mc);
@@ -147,7 +158,6 @@ public final class DungeonMap {
         if (self == null) return;
         for (var it = pending.iterator(); it.hasNext(); ) {
             Pending next = it.next();
-            if (labels.stream().anyMatch(l -> l.name().equalsIgnoreCase(next.name()))) { it.remove(); continue; }
             DungeonRooms.Room room = DungeonRooms.find(data.colors, self[0], self[1], next.kind());
             if (room == null) continue;
             labels.removeIf(l -> l.room().same(room));
@@ -159,7 +169,8 @@ public final class DungeonMap {
     /**
      * Your marker in map pixels, or null while it is not certain. The green FRAME marker
      * is you on Hypixel-style maps; a marker carrying your name is you; so is a lone one.
-     * Among several unnamed markers, the only one facing the way you face is you.
+     * Facing alone cannot identify you: a teammate can share your yaw while your
+     * own marker is still waiting for its next server update.
      */
     private static double[] ownMarker(Minecraft mc) {
         List<MapDecoration> players = new ArrayList<>();
@@ -169,11 +180,6 @@ public final class DungeonMap {
                 .orElseGet(() -> players.stream().filter(d -> d.name()
                         .map(n -> n.getString().replaceAll("§.", "").trim().equalsIgnoreCase(me)).orElse(false)).findFirst().orElse(null));
         if (found == null && players.size() == 1) found = players.getFirst();
-        if (found == null) {
-            int facing = DungeonRooms.rot(mc.player.getYRot());
-            List<MapDecoration> same = players.stream().filter(d -> (d.rot() & 15) == facing).toList();
-            if (same.size() == 1) found = same.getFirst();
-        }
         return found == null ? null : new double[]{64 + found.x() / 2.0, 64 + found.y() / 2.0};
     }
 

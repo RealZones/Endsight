@@ -46,6 +46,16 @@ public final class Drops {
         public Drop(String item, int tier) { this(item, tier, 1); }
     }
 
+    /** Announcement metadata remains readable even when its reward was counted on a debug line. */
+    record Announcement(String item, int quantity, String tier) { }
+
+    static Announcement announcement(String raw) {
+        Matcher match = ANNOUNCE.matcher(Zealots.strip(raw).trim());
+        if (!match.matches()) return null;
+        ItemAmount amount = itemAmount(match.group(2).trim());
+        return amount == null ? null : new Announcement(amount.item(), amount.quantity(), match.group(1).trim());
+    }
+
     /** Match longest name first, but retain the player's line order for HUD ties. */
     private record Rule(String name, String needle, int tier, int order) {
     }
@@ -272,6 +282,17 @@ public final class Drops {
                 new com.endsight.ui.Setting.Note("Epic", () -> listing(2)),
                 new com.endsight.ui.Setting.Note("Rare", () -> listing(1)),
                 new com.endsight.ui.Setting.Note("Common", () -> listing(0)));
+    }
+
+    /** One line of the tier list, as the drop picker shows it. */
+    public record Known(String name, int tier) { }
+
+    /** Every listed drop, best tier first and in the file's order inside a tier. */
+    public static List<Known> known() {
+        if (rules == null) rules = load();
+        return rules.stream()
+                .sorted(java.util.Comparator.comparingInt((Rule r) -> -r.tier()).thenComparingInt(Rule::order))
+                .map(r -> new Known(r.name(), r.tier())).distinct().toList();
     }
 
     /** Re-read the file. For after an edit, without a restart. */

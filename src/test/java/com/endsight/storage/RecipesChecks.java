@@ -10,33 +10,9 @@ public final class RecipesChecks {
         check(Recipes.matchesRecipeName("Ender Talisman", "Ender Talisman"));
         check(Recipes.matchesRecipeName("Fierce Ender Talisman ✪✪✪✪", "Ender Talisman"));
         check(!Recipes.matchesRecipeName("Defender Talisman", "Defender Ring"));
-        int mp = MagicalPower.total(List.of(
-                new MagicalPower.Accessory("Wilted Rose Ring", "RARE"),
-                new MagicalPower.Accessory("Golden Ghoul Talisman", "RARE"),
-                new MagicalPower.Accessory("Zealot Artifact", "LEGENDARY"),
-                new MagicalPower.Accessory("Rose Artifact", "EPIC"),
-                new MagicalPower.Accessory("Zombie Artifact", "EPIC"),
-                new MagicalPower.Accessory("Rose Ring", "RARE"),
-                new MagicalPower.Accessory("Warden Talisman", "EPIC"),
-                new MagicalPower.Accessory("Personal Compactor 5000", "RARE"),
-                new MagicalPower.Accessory("Spare Change Talisman", "RARE"),
-                new MagicalPower.Accessory("Ender Talisman", "UNCOMMON"),
-                new MagicalPower.Accessory("Soulflow Supercell", "LEGENDARY"),
-                new MagicalPower.Accessory("Void Ring", "EPIC")),
-                Map.of("Rose Artifact", "Rose Ring", "Rose Ring", "Rose Talisman"));
-        check(mp == 117);
-        check(MagicalPower.points("MYTHIC") == 22);
-        Map<String, String> zombie = MagicalPower.parents(
-                Map.of("Zombie Artifact", List.of("Zombie Ring"),
-                        "Zombie Ring", List.of("Zombie Talisman")),
-                java.util.Set.of("Zombie Artifact", "Zombie Ring"),
-                java.util.Set.of("Zombie Artifact", "Zombie Talisman"));
-        check(MagicalPower.total(List.of(
-                new MagicalPower.Accessory("Zombie Artifact", "EPIC"),
-                new MagicalPower.Accessory("Zombie Talisman", "UNCOMMON")), zombie) == 12);
         cacheInvalidation();
         bundle();
-        System.out.println("Recipe name, Magical Power, render-cache and bundled list checks passed");
+        System.out.println("Recipe name, render-cache and bundled list checks passed");
     }
 
     private static void cacheInvalidation() throws Exception {
@@ -85,8 +61,8 @@ public final class RecipesChecks {
     /**
      * The shipped list. Every name a category lists needs a recipe line, or its cell draws
      * empty. Rift and Dungeons are the mod's own groups on top of the server's six: each of
-     * their items must still sit in a server category, because Magical Power and Upgrades
-     * read "Accessories" by name and a dungeon talisman moved out of it would stop counting.
+     * their items must still sit in a server category, because Upgrades reads
+     * "Accessories" by name and a dungeon talisman moved out of it would stop counting.
      */
     private static void bundle() throws Exception {
         String text;

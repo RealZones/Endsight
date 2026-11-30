@@ -30,11 +30,10 @@ public final class RarityChecks {
         // 26.1 binds item defaults during resource loading, after bootstrap. This
         // headless fixture supplies every component it reads and needs no defaults.
         Items.PLAYER_HEAD.builtInRegistryHolder().bindComponents(DataComponentMap.EMPTY);
-        List<ItemStack> recorded = recordedBadges();
-        magicalPower(recorded);
+        recordedBadges();
         changingStacks();
         legacyLore();
-        System.out.println(checks + " rarity metadata, badge and MP checks passed");
+        System.out.println(checks + " rarity metadata and badge checks passed");
     }
 
     private static List<ItemStack> recordedBadges() throws Exception {
@@ -63,24 +62,6 @@ public final class RarityChecks {
         }
         check(stacks.size() == 2, "both screenshot items loaded");
         return stacks;
-    }
-
-    private static void magicalPower(List<ItemStack> recorded) throws Exception {
-        var field = Recipes.class.getDeclaredField("CHESTS");
-        field.setAccessible(true);
-        @SuppressWarnings("unchecked")
-        Map<String, List<ItemStack>> chests = (Map<String, List<ItemStack>>) field.get(null);
-        List<ItemStack> bag = new ArrayList<>(recorded);
-        // A navigation icon must not earn MP just because it mentions an accessory.
-        bag.add(stack("Accessory Bag", new CompoundTag(), List.of(Component.literal("Place a rare accessory here"))));
-        chests.put("Accessory Bag #1", bag);
-        var dirty = Recipes.class.getDeclaredField("mpDirty");
-        dirty.setAccessible(true);
-        dirty.setBoolean(null, true);
-        var estimate = Recipes.class.getDeclaredMethod("magicalPower");
-        estimate.setAccessible(true);
-        check((int) estimate.invoke(null) == 24, "Void Artifact 16 MP + Spare Change 8 MP with no readable lore");
-        chests.clear();
     }
 
     private static void changingStacks() {

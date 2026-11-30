@@ -64,7 +64,7 @@ public final class Animations {
      * scales whatever it is. Never under one tick, or the swing never shows at all.
      */
     public static int duration(int ticks) {
-        return on && speed != 1 ? Math.max(1, Math.round(ticks / (float) speed)) : ticks;
+        return on && com.endsight.Servers.active() && speed != 1 ? Math.max(1, Math.round(ticks / (float) speed)) : ticks;
     }
 
     /**
@@ -72,7 +72,7 @@ public final class Animations {
      * Runs after the arm transform, with the item at the hand and no swing applied yet.
      */
     public static boolean swing(PoseStack p, HumanoidArm arm, float swing) {
-        if (!on) return false;
+        if (!on || !com.endsight.Servers.active()) return false;
         int s = arm == HumanoidArm.RIGHT ? 1 : -1;
         switch (style) {
             case "1.7" -> {

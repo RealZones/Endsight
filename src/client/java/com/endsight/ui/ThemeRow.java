@@ -65,7 +65,7 @@ public final class ThemeRow {
             boolean over = contains(sw.x, sw.y, SIZE, SIZE, mouseX, mouseY);
             if (over) hovered = sw.palette.name();
 
-            float a = anims.computeIfAbsent(sw.palette.name(), k -> new Anim(0f))
+            float a = anims.computeIfAbsent(sw.palette.name(), k -> new Anim())
                     .to(selected ? 1f : (over ? 0.6f : 0f), Theme.EASE_FAST);
 
             int r = SIZE / 2;

@@ -33,6 +33,7 @@ final class SettingsSearch {
 
     static String text(Setting setting) {
         String extra = switch (setting) {
+            case Setting.Text text -> text.get().get();
             case Setting.Choice choice -> String.join(" ", choice.options());
             case Setting.Action action -> action.button();
             case Setting.KeyAction action -> action.button();

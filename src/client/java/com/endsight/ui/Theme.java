@@ -92,6 +92,22 @@ public final class Theme {
         panelOpacity = Math.max(0.5f, Math.min(1f, value));
     }
 
+    /**
+     * Which menu Right Shift opens. Pages is the module browser; Dropdown is every
+     * category as its own short column, for people who know where things are and want
+     * one click to flip them.
+     */
+    public static final java.util.List<String> MENU_STYLES = java.util.List.of("Pages", "Dropdown");
+    private static String menuStyle = "Pages";
+
+    public static String menuStyle() { return menuStyle; }
+
+    public static void menuStyle(String style) {
+        if (MENU_STYLES.contains(style)) menuStyle = style;
+    }
+
+    public static boolean dropdown() { return "Dropdown".equals(menuStyle); }
+
     /** The menu's ground, see-through by {@link #panelOpacity()}. */
     public static int panel() {
         return Draw.alpha(ground, panelOpacity);
@@ -145,4 +161,6 @@ public final class Theme {
      */
     public static final float EASE_FAST = 16f;
     public static final float EASE_SLOW = 9f;
+    /** Milliseconds for things that travel (scroll, a body opening, a panel sliding): see Anim.glide. */
+    public static final float GLIDE_MS = 220f;
 }

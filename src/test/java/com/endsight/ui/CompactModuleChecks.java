@@ -201,6 +201,9 @@ public final class CompactModuleChecks {
         Module module = Module.placeholder("overlay", "INVENTORY Overlay", "Frame timing", "Dungeons", settings);
         List<Setting> everyKind = new ArrayList<>(settings);
         everyKind.add(new Setting.Binds("Keybinds", () -> List.of(new Setting.Bind("id", "Zealot Tracker", "", "The End"))));
+        var text = new Setting.Text("Exceptions", "Item names", 200, () -> "Golden Egg", value -> { }, value -> true);
+        everyKind.add(text);
+        yes(SettingsSearch.matches(text, "golden"), "free-text value is not searchable");
         equal(everyKind.stream().map(Object::getClass).collect(java.util.stream.Collectors.toSet()),
                 Set.of(Setting.class.getPermittedSubclasses()));
         yes(module.matches(null), "null query hid module");

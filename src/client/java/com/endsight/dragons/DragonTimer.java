@@ -128,7 +128,7 @@ public final class DragonTimer {
             }
         });
         ClientReceiveMessageEvents.GAME.register((message, overlay) -> {
-            if (!enabled || overlay) return;
+            if (!enabled || overlay || !com.endsight.Servers.active()) return;
             String line = plain(message);
             if (line.startsWith("Switched to ") || line.startsWith("Sending you to ")) resetAll();
             onLine(line);

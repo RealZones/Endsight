@@ -72,7 +72,7 @@ public final class Etherwarp {
     }
 
     private static void draw() {
-        if (!enabled) return;
+        if (!enabled || !com.endsight.Servers.active()) return;
         Minecraft mc = Minecraft.getInstance();
         LocalPlayer player = mc.player;
         Level level = mc.level;

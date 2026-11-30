@@ -67,7 +67,7 @@ public final class Readout {
         int inset = showTick ? TICK_W + GAP : 0;
         int textX = mirror ? x : x + inset;
         int right = mirror ? x + w - inset : x + w;
-        Draw.text(g, font, label, textX, y, Theme.muted());
+        Draw.text(g, font, label, textX, y, TrackerHud.labelColour());
         Draw.textRight(g, font, value, right, y, hot ? Theme.accent() : Theme.text());
 
         if (progress >= 0) {

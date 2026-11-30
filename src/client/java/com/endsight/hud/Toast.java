@@ -1,5 +1,6 @@
 package com.endsight.hud;
 
+import com.endsight.ui.Anim;
 import com.endsight.ui.Draw;
 import com.endsight.ui.Theme;
 import net.minecraft.client.Minecraft;
@@ -30,6 +31,12 @@ import java.util.List;
  * arrives at constant speed and stops dead reads as a slide show. Vertical position is
  * animated separately from the slide, so a toast leaving does not make the ones above
  * it jump down a row: they walk down over the same beat the leaver takes to go.
+ *
+ * Each toast carries its own vertical position. It used to live in a parallel list
+ * indexed by place in the stack, trimmed from the end while toasts left from the front,
+ * so whenever the oldest expired every remaining toast inherited the position of the one
+ * above it: the whole column jumped up a row and slid back down. Found by reading the
+ * trim against the removal, not by eye - at full speed it looked like a twitch.
  */
 public final class Toast {
 
@@ -61,7 +68,11 @@ public final class Toast {
      *            four times as long. It happens once a version and is the one toast
      *            that is not an answer to a key you just pressed, so it earns the room.
      */
-    private record Entry(String title, String state, int color, long born, boolean big) {
+    private record Entry(String title, String state, int color, long born, boolean big, Anim y) {
+
+        Entry(String title, String state, int color, long born, boolean big) {
+            this(title, state, color, born, big, new Anim());
+        }
 
         long age() {
             return System.currentTimeMillis() - born;
@@ -78,6 +89,34 @@ public final class Toast {
         boolean done() {
             return age() >= IN_MS + hold() + OUT_MS;
         }
+
+        /** 0 fully on screen, 1 fully off to the right. */
+        float slide() {
+            long age = age();
+            if (age < IN_MS) return 1 - Anim.outQuint(age / (float) IN_MS);
+            if (age < IN_MS + hold()) return 0;
+            return Anim.outCubic((age - IN_MS - hold()) / (float) OUT_MS);
+        }
+    }
+
+    /**
+     * The same title again restarts its toast, but from where it is on screen. Removing it
+     * and adding a fresh one made a toast you were reading vanish and slide back in from
+     * the edge, which on a key pressed twice in a row looked like a glitch.
+     *
+     * The birth time is set back so the entrance resumes at the current slide: solving
+     * 1 - outQuint(t) = s gives t = 1 - s^(1/5). Fully on screen, that is the end of the
+     * entrance, so it simply stays and its bar starts again.
+     */
+    private static Entry replace(String title, String state, int color, boolean big) {
+        long now = System.currentTimeMillis();
+        Entry old = null;
+        for (Entry e : live) if (e.title().equals(title)) old = e;
+        if (old == null) return new Entry(title, state, color, now, big);
+        live.remove(old);
+        float s = old.slide();
+        long into = Math.round(IN_MS * (1 - Math.pow(s, 0.2)));
+        return new Entry(title, state, color, now - into, big, old.y());
     }
 
     private static final int BIG_H = 50;
@@ -85,15 +124,11 @@ public final class Toast {
 
     /** The update note: bigger, longer, and never bumped out by a stack of key toasts. */
     public static void big(String title, String state) {
-        live.removeIf(e -> e.title().equals(title));
-        live.add(new Entry(title, state, Theme.accent(), System.currentTimeMillis(), true));
+        live.add(replace(title, state, Theme.accent(), true));
         while (live.size() > MAX) live.remove(0);
-        while (slot.size() < live.size()) slot.add(Float.NaN);
     }
 
     private static final List<Entry> live = new ArrayList<>();
-    /** Where each row is drawn, chased rather than set, so a gap closes smoothly. */
-    private static final List<Float> slot = new ArrayList<>();
 
     /** A module or setting was switched by a key. */
     public static void toggled(String name, boolean on) {
@@ -103,6 +138,10 @@ public final class Toast {
     /** A setting was stepped or run by a key - the value itself is the message. */
     public static void changed(String name, String value) {
         show(name, value, Theme.accent());
+    }
+
+    public static void drop(String item, String value, int colour) {
+        show(item, value, colour);
     }
 
     /**
@@ -117,20 +156,17 @@ public final class Toast {
     private static void show(String title, String state, int color) {
         // The same key pressed twice is one toast that starts again, not two stacked -
         // otherwise holding a key you meant to tap builds a column.
-        live.removeIf(e -> e.title().equals(title));
-        live.add(new Entry(title, state, color, System.currentTimeMillis(), false));
+        live.add(replace(title, state, color, false));
         while (live.size() > MAX) {
             // The first small one goes, never the big one.
             int drop = 0;
             while (drop < live.size() - 1 && live.get(drop).big()) drop++;
             live.remove(drop);
         }
-        while (slot.size() < live.size()) slot.add(Float.NaN);
     }
 
     public static void clear() {
         live.clear();
-        slot.clear();
     }
 
     public static void draw(GuiGraphicsExtractor g) {
@@ -139,8 +175,6 @@ public final class Toast {
         if (mc.player == null || mc.options.hideGui) return;
 
         live.removeIf(Entry::done);
-        while (slot.size() > live.size()) slot.remove(slot.size() - 1);
-        while (slot.size() < live.size()) slot.add(Float.NaN);
         if (live.isEmpty()) return;
 
         Font font = mc.font;
@@ -155,12 +189,10 @@ public final class Toast {
             float wantY = screenH - MARGIN - e.height() - stack;
             stack += e.height() + GAP;
 
-            float y = slot.get(i);
-            if (Float.isNaN(y)) y = wantY;                 // first frame: no slide from nowhere
-            else y += (wantY - y) * 0.25f;                 // then chased, so gaps close smoothly
-            slot.set(i, y);
-
-            draw(g, font, e, screenW, Math.round(y));
+            // First frame lands in place (no slide from nowhere), then chased so gaps close
+            // smoothly - by time, not per frame: a fixed quarter per frame closed a gap eight
+            // times faster at 240 fps than at 30.
+            draw(g, font, e, screenW, Math.round(e.y().to(wantY, Theme.EASE_FAST)));
         }
     }
 
@@ -168,19 +200,16 @@ public final class Toast {
         float ts = e.big() ? BIG_TEXT : 1f;
         int H = e.height();
         int w = Math.max(104, PAD + Math.round(Math.max(font.width(e.title()), font.width(e.state())) * ts) + PAD);
+        w = Math.min(w, screenW - MARGIN * 2);
+        String title = Draw.fit(font, e.title(), Math.max(1, (int) ((w - PAD * 2) / ts)));
+        String state = Draw.fit(font, e.state(), Math.max(1, (int) ((w - PAD * 2) / ts)));
         long age = e.age();
         long HOLD_MS = e.hold();
 
-        // 0 fully on screen, 1 fully off to the right. Eased at both ends: out is a hair
-        // quicker than in, because arriving wants to be noticed and leaving does not.
-        float slide;
-        if (age < IN_MS) {
-            slide = 1 - ease(age / (float) IN_MS);
-        } else if (age < IN_MS + HOLD_MS) {
-            slide = 0;
-        } else {
-            slide = ease((age - IN_MS - HOLD_MS) / (float) OUT_MS);
-        }
+        // Both ways eased out. It was ease-in-out, which spends the first third of the
+        // entrance barely moving - the very moment you look over to see what your key did.
+        // The exit uses the gentler cubic: arriving wants to be noticed, leaving does not.
+        float slide = e.slide();
         float alpha = 1 - slide;
         if (alpha <= 0.01f) return;
 
@@ -197,12 +226,12 @@ public final class Toast {
             pose.pushMatrix();
             pose.translate((float) (x + PAD), (float) (y + 9));
             pose.scale(ts, ts);
-            Draw.text(g, font, e.title(), 0, 0, Draw.alpha(Theme.text(), alpha));
-            Draw.text(g, font, e.state(), 0, 13, Draw.alpha(e.color(), alpha));
+            Draw.text(g, font, title, 0, 0, Draw.alpha(Theme.text(), alpha));
+            Draw.text(g, font, state, 0, 13, Draw.alpha(e.color(), alpha));
             pose.popMatrix();
         } else {
-            Draw.text(g, font, e.title(), x + PAD, y + 7, Draw.alpha(Theme.text(), alpha));
-            Draw.text(g, font, e.state(), x + PAD, y + 18, Draw.alpha(e.color(), alpha));
+            Draw.text(g, font, title, x + PAD, y + 7, Draw.alpha(Theme.text(), alpha));
+            Draw.text(g, font, state, x + PAD, y + 18, Draw.alpha(e.color(), alpha));
         }
 
         // The bar fills over the hold, so it is full at the moment the toast leaves. Its
@@ -218,11 +247,5 @@ public final class Toast {
         if (barW > 0) {
             Draw.roundedRect(g, trackX, barY, barW, BAR_H, 1, Draw.alpha(e.color(), 0.9f * alpha));
         }
-    }
-
-    /** Ease in and out. A slide at constant speed is the thing that looks cheap. */
-    private static float ease(float t) {
-        t = Math.max(0, Math.min(1, t));
-        return t < 0.5f ? 4 * t * t * t : 1 - (float) Math.pow(-2 * t + 2, 3) / 2;
     }
 }

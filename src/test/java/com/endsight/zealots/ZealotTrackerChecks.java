@@ -3,6 +3,10 @@ package com.endsight.zealots;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import com.endsight.qol.NpcPrices;
+import net.minecraft.world.phys.Vec3;
+import net.minecraft.world.phys.BlockHitResult;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 
 /** Exercises the real chat receiver so debug companions and player pastes cannot inflate a session. */
 public final class ZealotTrackerChecks {
@@ -235,12 +239,14 @@ public final class ZealotTrackerChecks {
         yes(partial.getLast().contains("unpriced"), "tooltip silently omitted unpriced contribution");
         yes(NpcPrices.ZEALOT_ITEMS.size() == 4, "hidden items expanded the compact item list");
         int[] bounds = {10, 20, 200, 115};
-        yes(ZealotTracker.profitHovered(bounds, 1, 15, 100), "profit row not hoverable");
-        yes(ZealotTracker.profitHovered(bounds, 1, 15, 121), "profit/hour row not hoverable");
-        yes(!ZealotTracker.profitHovered(bounds, 1, 15, 122), "time row showed profit tooltip");
-        yes(!ZealotTracker.profitHovered(bounds, 1, 15, 99), "item row showed profit tooltip");
-        yes(!ZealotTracker.profitHovered(bounds, 1, 210, 100), "outside HUD showed tooltip");
-        yes(ZealotTracker.profitHovered(new int[]{10, 20, 300, 173}, 1.5f, 15, 140), "scaled hover missed row");
+        // The shared tracker uses 2px padding, a 13px header and 11px rows.
+        // These boundaries follow the current visible rows rather than the former card.
+        yes(ZealotTracker.profitHovered(bounds, 1, 15, 101), "profit row not hoverable");
+        yes(ZealotTracker.profitHovered(bounds, 1, 15, 122), "profit/hour row not hoverable");
+        yes(!ZealotTracker.profitHovered(bounds, 1, 15, 123), "time row showed profit tooltip");
+        yes(!ZealotTracker.profitHovered(bounds, 1, 15, 100), "item row showed profit tooltip");
+        yes(!ZealotTracker.profitHovered(bounds, 1, 210, 101), "outside HUD showed tooltip");
+        yes(ZealotTracker.profitHovered(new int[]{10, 20, 300, 173}, 1.5f, 15, 142), "scaled hover missed row");
         yes(!ZealotTracker.profitHovered(null, 1, 15, 100), "hidden HUD showed tooltip");
         reset.invoke(null);
         eq(count("endermanPets"), 0, "hidden pet count survived session reset");
@@ -250,7 +256,159 @@ public final class ZealotTrackerChecks {
         eq(count("infiniEyes"), 0, "InfiniEye count survived session reset");
         eq(count("nullOvoids"), 0, "Null Ovoid count survived session reset");
 
+        witherImpactChecks(reset);
+        astralRiftChecks(reset);
         System.out.println("Zealot tracker checks passed: " + checks);
+    }
+
+    private static void witherImpactChecks(Method reset) throws Exception {
+        Method ours = ZealotTracker.class.getDeclaredMethod("ours", int.class, Vec3.class, long.class);
+        ours.setAccessible(true);
+        String spent = "3,839/3,153❤     -200 Mana (Wither Impact)     ✎ Mana 322/4,329";
+        Vec3 destination = new Vec3(10, 0, 0);
+        reset.invoke(null);
+
+        ZealotTracker.witherUse(1_000);
+        ZealotTracker.witherPosition(destination, 1_130);
+        yes(!attributed(ours, destination, 1_131), "a click without a mana acknowledgement counted a blast");
+        ZealotTracker.witherActionBar(spent, 1_140);
+        yes(!attributed(ours, destination, 1_141), "mana acknowledgement guessed the destination before teleport");
+        ZealotTracker.witherPosition(destination, 1_142);
+        yes(attributed(ours, new Vec3(10, 0, 8.9), 1_143), "Wither Impact missed a kill beside the landing point");
+        yes(attributed(ours, new Vec3(10, 8.9, 0), 1_143), "Wither Impact missed a kill above the landing point");
+        yes(attributed(ours, new Vec3(0.7, 0, 0), 1_143), "client interpolation at the blast edge lost a kill");
+        yes(!attributed(ours, new Vec3(-1, 0, 0), 1_143), "Wither Impact used the launch point or aim line");
+        yes(!attributed(ours, new Vec3(10, 0, 10), 1_143), "Wither Impact credited a death outside the blast");
+        yes(!attributed(ours, destination, 1_493), "Wither Impact kept crediting unrelated later deaths");
+
+        ZealotTracker.witherActionBar(spent, 2_000);
+        yes(!attributed(ours, destination, 2_002), "a repeated HUD refresh created another blast");
+        ZealotTracker.witherUse(3_000);
+        ZealotTracker.witherActionBar("Wither Impact", 3_001);
+        ZealotTracker.witherPosition(destination, 3_002);
+        yes(!attributed(ours, destination, 3_003), "an ability name without a mana spend confirmed a blast");
+        reset.invoke(null);
+        ZealotTracker.witherActionBar(spent, 4_000);
+        ZealotTracker.witherPosition(destination, 4_001);
+        yes(!attributed(ours, destination, 4_002), "a success message without a local use counted a blast");
+
+        ZealotTracker.witherUse(5_000);
+        ZealotTracker.witherActionBar(spent, 6_501);
+        ZealotTracker.witherPosition(destination, 6_502);
+        yes(!attributed(ours, destination, 6_503), "an expired click was matched to a later action bar");
+        ZealotTracker.witherUse(7_000);
+        ZealotTracker.witherActionBar(spent, 7_100);
+        ZealotTracker.witherPosition(destination, 7_201);
+        yes(!attributed(ours, destination, 7_202), "an unrelated later teleport became a blast");
+
+        reset.invoke(null);
+        ZealotTracker.witherUse(7_300);
+        ZealotTracker.witherActionBar(spent, 7_310);
+        ZealotTracker.witherActionBar(spent, 7_500);
+        ZealotTracker.witherPosition(destination, 7_501);
+        yes(attributed(ours, destination, 7_502), "a stale HUD refresh consumed the next pending use");
+        reset.invoke(null);
+
+        // Held use can send another request before the preceding reply arrives.
+        ZealotTracker.witherUse(8_000);
+        ZealotTracker.witherUse(8_100);
+        ZealotTracker.witherActionBar(spent, 8_150);
+        ZealotTracker.witherPosition(Vec3.ZERO, 8_151);
+        ZealotTracker.witherActionBar(spent, 8_250);
+        ZealotTracker.witherPosition(new Vec3(30, 0, 0), 8_251);
+        yes(attributed(ours, Vec3.ZERO, 8_252), "a second pending click lost the first blast");
+        yes(attributed(ours, new Vec3(30, 0, 0), 8_252), "held use lost the second confirmed blast");
+        ZealotTracker.witherActionBar(spent, 8_260);
+        ZealotTracker.witherPosition(new Vec3(60, 0, 0), 8_261);
+        yes(attributed(ours, new Vec3(60, 0, 0), 8_262), "batched server confirmations required one input callback per blast");
+        reset.invoke(null);
+        yes(!attributed(ours, Vec3.ZERO, 8_253), "session reset retained a previous blast");
+
+        Method line = ZealotTracker.class.getDeclaredMethod("onLine", String.class);
+        line.setAccessible(true);
+        for (String refusal : new String[]{"OOPS! You don't have enough mana!", "This ability is on cooldown for 0.4s"}) {
+            long now = System.currentTimeMillis();
+            ZealotTracker.witherUse(now);
+            ZealotTracker.witherActionBar(spent, now);
+            line.invoke(null, refusal);
+            ZealotTracker.witherPosition(destination, now + 2);
+            yes(!attributed(ours, destination, now + 3), "a refused use counted a blast: " + refusal);
+        }
+        reset.invoke(null);
+    }
+
+    private static boolean attributed(Method ours, Vec3 point, long at) throws Exception {
+        return (boolean) ours.invoke(null, 999, point, at);
+    }
+
+    private static void astralRiftChecks(Method reset) throws Exception {
+        Method ours = ZealotTracker.class.getDeclaredMethod("ours", int.class, Vec3.class, long.class);
+        ours.setAccessible(true);
+        Method line = ZealotTracker.class.getDeclaredMethod("onLine", String.class);
+        line.setAccessible(true);
+        Vec3 target = new Vec3(20, 0, 0);
+        BlockHitResult block = new BlockHitResult(target, Direction.WEST, new BlockPos(20, 0, 0), false);
+        reset.invoke(null);
+
+        ZealotTracker.hyperionUse(true, block, 10_000);
+        yes(!attributed(ours, target, 10_999), "Rift credited a kill before its one-second collapse");
+        yes(attributed(ours, target, 11_000), "Rift did not activate at collapse");
+        yes(attributed(ours, new Vec3(20, 8, 0), 11_140), "Rift lost a kill within its vertical radius");
+        yes(attributed(ours, new Vec3(28.4, 0, 0), 11_140), "Rift lost an interpolated kill at its edge");
+        yes(!attributed(ours, new Vec3(29, 0, 0), 11_140), "Rift credited a death outside its blast");
+        yes(!attributed(ours, Vec3.ZERO, 11_140), "Rift used the player location as its centre");
+        yes(!attributed(ours, new Vec3(5, 0, 0), 11_140), "Rift credited a death along the aim line");
+        yes(attributed(ours, target, 11_750), "Rift lost its last allowed server-response tick");
+        yes(!attributed(ours, target, 11_751), "Rift kept counting deaths through its cooldown");
+
+        Vec3 farKill = new Vec3(28, 0, 0);
+        yes(!ZealotTracker.canCountRemoval(999, farKill, Vec3.ZERO, 10_999), "a distant unload counted before Rift collapsed");
+        yes(ZealotTracker.canCountRemoval(999, farKill, Vec3.ZERO, 11_140), "the normal 24-block removal limit lost a Rift kill");
+        yes(ZealotTracker.canCountRemoval(999, target, new Vec3(80, 0, 0), 11_140), "moving away erased an active Rift blast");
+        yes(!ZealotTracker.canCountRemoval(999, new Vec3(29, 0, 0), Vec3.ZERO, 11_140), "Rift accepted a distant unrelated unload");
+        yes(!ZealotTracker.canCountRemoval(999, farKill, Vec3.ZERO, 11_751), "an expired Rift extended removal range");
+        reset.invoke(null);
+        yes(!ZealotTracker.canCountRemoval(999, farKill, Vec3.ZERO, 11_140), "session reset retained Rift's extended range");
+        yes(!attributed(ours, target, 11_140), "session reset retained a delayed Rift");
+
+        ZealotTracker.hyperionUse(true, BlockHitResult.miss(target, Direction.WEST, new BlockPos(20, 0, 0)), 12_000);
+        yes(!attributed(ours, target, 13_140), "a Rift aimed into empty air counted a blast");
+        ZealotTracker.hyperionUse(true, null, 12_000);
+        yes(!attributed(ours, target, 13_140), "a Rift without a block target counted a blast");
+
+        for (String refusal : new String[]{"OOPS! You don't have enough mana!", "This ability is on cooldown for 4.4s"}) {
+            reset.invoke(null);
+            long now = System.currentTimeMillis();
+            ZealotTracker.hyperionUse(true, block, now);
+            line.invoke(null, refusal);
+            yes(!attributed(ours, target, now + 1_140), "a refused Rift counted kills: " + refusal);
+            yes(!ZealotTracker.canCountRemoval(999, farKill, Vec3.ZERO, now + 1_140), "a refused Rift extended removal range");
+        }
+
+        reset.invoke(null);
+        long now = System.currentTimeMillis();
+        BlockHitResult other = new BlockHitResult(new Vec3(-20, 0, 0), Direction.EAST, new BlockPos(-20, 0, 0), false);
+        ZealotTracker.hyperionUse(true, block, now - 200);
+        ZealotTracker.hyperionUse(true, other, now);
+        line.invoke(null, "This ability is on cooldown for 4.4s");
+        yes(attributed(ours, target, now + 1_000), "a held-use refusal erased the preceding Rift");
+        yes(!attributed(ours, new Vec3(-20, 0, 0), now + 1_140), "a refused repeated Rift kept its own zone");
+
+        reset.invoke(null);
+        now = System.currentTimeMillis();
+        ZealotTracker.hyperionUse(true, block, now - 200);
+        ZealotTracker.hyperionUse(false, null, now);
+        line.invoke(null, "OOPS! You don't have enough mana!");
+        yes(attributed(ours, target, now + 1_000), "a refused Wither Impact erased the preceding Rift");
+
+        reset.invoke(null);
+        ZealotTracker.hyperionUse(false, null, 20_000);
+        ZealotTracker.hyperionUse(true, block, 20_050);
+        ZealotTracker.witherActionBar("-200 Mana (Wither Impact)", 20_130);
+        ZealotTracker.witherPosition(new Vec3(-10, 0, 0), 20_131);
+        yes(attributed(ours, new Vec3(-10, 0, 0), 20_132), "switching to Rift lost an in-flight Wither Impact response");
+        yes(attributed(ours, target, 21_190), "Wither Impact erased the pending Rift collapse");
+        reset.invoke(null);
     }
 
     private static int count(String name) throws Exception {

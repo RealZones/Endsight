@@ -16,8 +16,18 @@ public final class DungeonContext {
     private DungeonContext() { }
 
     public static boolean active() {
+        // Every dungeon helper gates on this, so it doubles as the whole package's
+        // Dragsim switch: off the server there is no dungeon to be in.
+        if (!com.endsight.Servers.active()) return false;
         Minecraft mc = Minecraft.getInstance();
         return mc.player != null && STATE.activeAt(mc.level, System.currentTimeMillis());
+    }
+
+    /** A proxy can start the next run without replacing the client world or map id. */
+    static boolean startsRun(String line) {
+        return line.matches("Dungeon starts in [1-5] seconds?\\.")
+                || line.startsWith("You are playing as ") && line.endsWith(".")
+                || line.matches("Generating (?:Master )?Floor [IVX]+\\.\\.\\.");
     }
 
     public static void init() {

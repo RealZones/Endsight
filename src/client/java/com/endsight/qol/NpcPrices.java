@@ -110,6 +110,7 @@ public final class NpcPrices {
     private NpcPrices() {}
 
     public static void init() {
+        MarketPrices.init();
         reloadCustom();
         loadSales();
         ClientReceiveMessageEvents.GAME.register((message, overlay) -> {
@@ -216,6 +217,42 @@ public final class NpcPrices {
             earned += value(drop.getKey(), drop.getValue());
         }
         return new Takings(earned - price(costItem) * spent, unpriced);
+    }
+
+    /** The choice under every profit tracker. Off keeps only your own and saved prices. */
+    public static final List<String> MARKET_MODES = List.of("Median", "Instasell", "Instabuy", "Off");
+
+    /**
+     * A price for a profit tracker: yours if you set one, then the market in the tracker's
+     * chosen mode, then everything {@link #priceInfo(String)} knows. Yours wins because it
+     * is the one thing you said on purpose.
+     */
+    public static Price priceInfo(String item, String mode) {
+        if (item == null || ambiguousPet(item)) return null;
+        Long own = custom.get(key(item));
+        if (own != null) return new Price(own, "Custom", 0);
+        Long market = MarketPrices.price(item, mode);
+        if (market != null) return new Price(market, mode, 0);
+        return priceInfo(item);
+    }
+
+    public static long value(String item, int count, String mode) {
+        Price p = priceInfo(item, mode);
+        long unit = p == null ? 0 : p.coins();
+        if (unit <= 0 || count <= 0) return 0;
+        return unit > Long.MAX_VALUE / count ? Long.MAX_VALUE : unit * count;
+    }
+
+    public static Takings takings(Map<String, Integer> drops, String costItem, long spent, String mode) {
+        long earned = 0;
+        boolean unpriced = false;
+        for (Map.Entry<String, Integer> drop : drops.entrySet()) {
+            if (drop.getValue() <= 0) continue;
+            if (priceInfo(drop.getKey(), mode) == null) unpriced = true;
+            earned += value(drop.getKey(), drop.getValue(), mode);
+        }
+        Price cost = priceInfo(costItem, mode);
+        return new Takings(earned - (cost == null ? 0 : cost.coins()) * spent, unpriced);
     }
 
     public static Price priceInfo(String item) {

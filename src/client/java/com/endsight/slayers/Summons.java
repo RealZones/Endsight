@@ -64,7 +64,7 @@ public final class Summons {
     }
 
     static void init() {
-        ClientTickEvents.END_CLIENT_TICK.register(Summons::scan);
+        ClientTickEvents.END_CLIENT_TICK.register(mc -> { if (com.endsight.Servers.active()) scan(mc); });
     }
 
     private static void scan(Minecraft mc) {

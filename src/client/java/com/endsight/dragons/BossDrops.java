@@ -79,6 +79,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
  * /drops prints all-time counts, or this session's with "session" on the end.
  */
 public final class BossDrops {
+    /** Where this tracker prices items you have not priced yourself; see NpcPrices.MARKET_MODES. */
+    private static String prices = "Median";
 
     private BossDrops() {
     }
@@ -424,6 +426,8 @@ public final class BossDrops {
                 List.of(
                         new Setting.Choice("Period", "Session or all-time counts.",
                                 List.of("Session", "All Time"), () -> hud.period, v -> hud.period = v),
+                        new Setting.Choice("Prices", "Market price for items you have not priced yourself.",
+                        com.endsight.qol.NpcPrices.MARKET_MODES, () -> prices, v -> prices = v),
                         // Profit still counts every priced drop; only the list is cut.
                         new Setting.Toggle("Compact list", "Show the top five items.",
                                 () -> hud.compact, v -> hud.compact = v),
@@ -444,7 +448,7 @@ public final class BossDrops {
                 (g, font, x, y, sample) -> drawProfitHudAt(slayerHud, g, font, x, y, sample));
         NpcPrices.init();
         ClientReceiveMessageEvents.GAME.register((message, overlay) -> {
-            if (!trackingEnabled() || overlay) return;
+            if (!trackingEnabled() || overlay || !com.endsight.Servers.active()) return;
             String raw = message.getString();
             String line = Zealots.strip(raw).trim();
             if (DragonTimer.isPlayerChat(line)) return;
@@ -1348,7 +1352,7 @@ public final class BossDrops {
 
             PricedDrop(Map.Entry<String, Integer> drop) {
                 this.drop = drop;
-                value = NpcPrices.value(drop.getKey(), drop.getValue());
+                value = NpcPrices.value(drop.getKey(), drop.getValue(), prices);
             }
 
             int rank() {
@@ -1378,13 +1382,13 @@ public final class BossDrops {
     }
 
     private static boolean missingValues(Count c) {
-        return c.drops.entrySet().stream().anyMatch(e -> e.getValue() > 0 && NpcPrices.priceInfo(e.getKey()) == null);
+        return c.drops.entrySet().stream().anyMatch(e -> e.getValue() > 0 && NpcPrices.priceInfo(e.getKey(), prices) == null);
     }
 
     private static long profit(Count c) {
         long loot = 0;
         for (Map.Entry<String, Integer> item : c.drops.entrySet()) {
-            long value = NpcPrices.value(item.getKey(), item.getValue());
+            long value = NpcPrices.value(item.getKey(), item.getValue(), prices);
             loot = value > Long.MAX_VALUE - loot ? Long.MAX_VALUE : loot + value;
         }
         return loot - c.spawnCost - c.historicalCost;
@@ -1506,8 +1510,8 @@ public final class BossDrops {
         int limit = compact ? 5 : 10;
         for (Map.Entry<String, Integer> drop : list.stream().limit(limit).toList()) {
             String value = String.format(Locale.ROOT, "%,d", drop.getValue());
-            if (isSlayer(boss)) value += " §8· §7" + (NpcPrices.value(drop.getKey(), drop.getValue()) > 0
-                    ? compactCoins(NpcPrices.value(drop.getKey(), drop.getValue())) : "?");
+            if (isSlayer(boss)) value += " §8· §7" + (NpcPrices.value(drop.getKey(), drop.getValue(), prices) > 0
+                    ? compactCoins(NpcPrices.value(drop.getKey(), drop.getValue(), prices)) : "?");
             rows.add(new HudCard.Row(itemColour(drop.getKey()) + plain(drop.getKey()), value));
         }
         if (sample && !isSlayer(boss)) rows.add(new HudCard.Row("§6Giant's Core", "2"));

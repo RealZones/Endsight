@@ -217,7 +217,7 @@ public final class EquipmentHud {
         HudLayout.register(PET_ID, "Active Pet", .02f, .82f, EquipmentHud::drawPet);
         ClientTickEvents.END_CLIENT_TICK.register(EquipmentHud::readPet);
         ClientReceiveMessageEvents.GAME.register((message, overlay) -> {
-            if (overlay) return;
+            if (overlay || !com.endsight.Servers.active()) return;
             ensureLastLoaded(Minecraft.getInstance());
             // Authoritative: the server has just said what the pet holds, which is the
             // same standing as a full read of the Pets menu and more recent.
@@ -518,16 +518,39 @@ public final class EquipmentHud {
         List<PlayerInfo> infos = new ArrayList<>(mc.getConnection().getListedOnlinePlayers());
         infos.sort(Comparator.comparingInt(PlayerInfo::getTabListOrder).reversed()
                 .thenComparing(info -> info.getProfile().name(), String.CASE_INSENSITIVE_ORDER));
-        return infos.stream().map(PlayerInfo::getTabListDisplayName)
-                .filter(c -> c != null).map(EquipmentHud::legacy).toList();
+        List<String> out = new ArrayList<>(infos.size());
+        for (PlayerInfo info : infos) {
+            Component name = info.getTabListDisplayName();
+            if (name == null) continue;
+            // A tab entry keeps its Component until the server rewrites it, so the
+            // flattened text from the last read is reused; only changed lines are walked.
+            String text = tabText.get(name);
+            if (text == null) text = legacy(name);
+            nextTabText.put(name, text);
+            out.add(text);
+        }
+        java.util.IdentityHashMap<Component, String> old = tabText;
+        tabText = nextTabText;
+        old.clear();
+        nextTabText = old;
+        return out;
     }
+
+    private static java.util.IdentityHashMap<Component, String> tabText = new java.util.IdentityHashMap<>();
+    private static java.util.IdentityHashMap<Component, String> nextTabText = new java.util.IdentityHashMap<>();
+
+    // Compiled once. String.matches built a fresh Pattern for every tab line, up to
+    // three a line, four times a second, across the whole tab list.
+    private static final Pattern TAB_NO_PET = Pattern.compile("(?i)^(?:Pet\\s*:|Active Pet\\s*:?)\\s*None$");
+    private static final Pattern TAB_HEADER = Pattern.compile("(?i)^Active Pet\\s*:?$");
+    private static final Pattern TAB_INLINE = Pattern.compile("(?i)^(?:Pet\\s*:|Active Pet(?:\\s*:)?).+");
 
     /** Missing tab information preserves memory; an explicit unequip must clear it. */
     static boolean tabNoPet(List<String> lines) {
         for (int i = 0; i < lines.size(); i++) {
             String plain = Zealots.strip(lines.get(i)).trim();
-            if (plain.matches("(?i)^(?:Pet\\s*:|Active Pet\\s*:?)\\s*None$")) return true;
-            if (plain.matches("(?i)^Active Pet\\s*:?$") && i + 1 < lines.size()
+            if (TAB_NO_PET.matcher(plain).matches()) return true;
+            if (TAB_HEADER.matcher(plain).matches() && i + 1 < lines.size()
                     && Zealots.strip(lines.get(i + 1)).trim().equalsIgnoreCase("None")) return true;
         }
         return false;
@@ -536,9 +559,9 @@ public final class EquipmentHud {
     static Pet tabPet(List<String> lines) {
         for (int i = 0; i < lines.size(); i++) {
             String plain = Zealots.strip(lines.get(i)).trim();
-            if (plain.matches("(?i)^Active Pet\\s*:?$"))
+            if (TAB_HEADER.matcher(plain).matches())
                 return i + 1 < lines.size() ? petLine(lines.get(i + 1)) : null;
-            if (plain.matches("(?i)^(?:Pet\\s*:|Active Pet(?:\\s*:)?).+")) {
+            if (TAB_INLINE.matcher(plain).matches()) {
                 return petLine(lines.get(i));
             }
         }

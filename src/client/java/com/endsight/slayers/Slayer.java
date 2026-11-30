@@ -4,7 +4,8 @@ import com.endsight.hud.Alert;
 import com.endsight.hud.Alerts;
 import com.endsight.hud.Area;
 import com.endsight.hud.HudLayout;
-import com.endsight.hud.Readout;
+import com.endsight.hud.HudCard;
+import com.endsight.hud.TrackerHud;
 import com.endsight.ui.Draw;
 import com.endsight.ui.Module;
 import com.endsight.ui.Setting;
@@ -29,6 +30,7 @@ import net.minecraft.resources.Identifier;
 import net.fabricmc.loader.api.FabricLoader;
 
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.regex.Matcher;
@@ -176,7 +178,6 @@ public final class Slayer {
                         new Setting.Toggle("Quest reminder",
                                 "A /slayer link when you arrive without a quest.",
                                 () -> questReminder, v -> questReminder = v),
-                        Alerts.slayerQuestSetting(),
                         new Setting.Section("Session"),
                         new Setting.Action("Reset session",
                                 "Zero the kill count and the clock.",
@@ -199,7 +200,7 @@ public final class Slayer {
         ClientSendMessageEvents.COMMAND.register(command -> TIERS.sent(command, reminderSlayer(), System.currentTimeMillis()));
         ClientTickEvents.END_CLIENT_TICK.register(Slayer::watchAfk);
         ClientReceiveMessageEvents.GAME.register((message, overlay) -> {
-            if (overlay) return;
+            if (overlay || !com.endsight.Servers.active()) return;
             onLine(plain(message));
         });
         AttackEntityCallback.EVENT.register((player, level, hand, entity, hit) -> {
@@ -510,22 +511,12 @@ public final class Slayer {
                                  {"Time", r.sessionStart == 0 ? "—" : secs(elapsedMs(r))}};
 
         String title = sample ? "Voidgloom" : (slayer != null ? slayer : "Slayer");
-        int w = font.width(title) + 20;
-        for (String[] row : rows) w = Math.max(w, Readout.width(font, row[0], row[1]));
-        int h = Readout.ROW_H + 3 + rows.length * (Readout.ROW_H + 2);
-
-        if (g != null) {
-            Draw.text(g, font, title, Readout.left(x), y, Theme.text());
-
-            int ry = y + Readout.ROW_H + 3;
-            for (int i = 0; i < rows.length; i++) {
-                Draw.text(g, font, rows[i][0], Readout.left(x), ry, Theme.muted());
-                Draw.textRight(g, font, rows[i][1], Readout.right(x, w), ry,
-                        i == 1 && hot ? Theme.neg() : Theme.text());
-                ry += Readout.ROW_H + 2;
-            }
-        }
-        return new int[]{w, h};
+        // The shared tracker look. It was indented for an accent tick it never drew, so its
+        // text started eight pixels in from where the readout was placed.
+        List<HudCard.Row> out = new ArrayList<>();
+        for (int i = 0; i < rows.length; i++)
+            out.add(new HudCard.Row(rows[i][0], rows[i][1], i == 1 && hot ? Theme.neg() : Theme.text()));
+        return TrackerHud.draw(g, font, x, y, title, "", Theme.muted(), out, -1);
     }
 
     // ── helpers ───────────────────────────────────────────────────────────────
@@ -648,7 +639,8 @@ public final class Slayer {
         String area = reminderSlayer();
         if (area.isEmpty() || questStatus(mc, area) != QuestStatus.NOT_STARTED) return;
         reminderPopupAt = now;
-        Alerts.slayerQuest();
+        // Chat only. A title popup used to fire here as well; it covered the screen
+        // mid-fight and was removed on request, so the link is the whole reminder.
         if (questReminder) questLink(mc, area);
     }
 

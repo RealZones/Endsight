@@ -3,6 +3,8 @@ package com.endsight.zealots;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.monster.EnderMan;
+import net.minecraft.world.entity.monster.skeleton.Skeleton;
+import net.minecraft.world.entity.monster.skeleton.WitherSkeleton;
 import net.minecraft.world.entity.player.Player;
 
 /**
@@ -56,8 +58,35 @@ public final class Zealots {
         return isZealot(e) || isBruiser(e);
     }
 
+    /** {@link #nestMob}: not one of the two. */
+    public static final int NOT_NEST = 0, WATCHER = 1, DEFENDER = 2;
+
+    /**
+     * The Rift's Watcher or Obsidian Defender - the only kills that can spawn a Goop.
+     *
+     * Read by mob type, because in the Rift both are masked as "Dinnerbone" like everything
+     * else. Checked in the Rift itself: every Watcher there was a skeleton and
+     * every Obsidian Defender a wither skeleton, each with its real name written backwards
+     * on the tag above it. Only the masked ones count, so Watchers killed in the plain End,
+     * where no Goop can spawn, do not start a Goop session.
+     */
+    public static int nestMob(Entity e) {
+        if (!(e instanceof Skeleton) && !(e instanceof WitherSkeleton)) return NOT_NEST;
+        Component name = e.getCustomName();
+        if (name == null || !strip(name.getString()).equals(MASK)) return NOT_NEST;
+        return e instanceof WitherSkeleton ? DEFENDER : WATCHER;
+    }
+
     public static boolean holdingScythe(Player player) {
         return player.getMainHandItem().getHoverName().getString().contains(SCYTHE);
+    }
+
+    public static boolean holdingHyperion(Player player) {
+        return strip(player.getMainHandItem().getHoverName().getString()).contains("Hyperion");
+    }
+
+    public static boolean holdingDeathBow(Player player) {
+        return strip(player.getMainHandItem().getHoverName().getString()).contains("Death Bow");
     }
 
     /** How many roses a right-click throws: one for the Flower, three for the Bouquet, none otherwise. */

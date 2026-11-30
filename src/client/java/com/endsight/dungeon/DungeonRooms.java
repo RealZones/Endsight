@@ -67,24 +67,29 @@ final class DungeonRooms {
             if (y > 0) step(colors, seen, queue, index - 128, colour);
             if (y < 127) step(colors, seen, queue, index + 128, colour);
         }
-        // A few stray pixels of the right colour (a door, an icon) are not a room.
-        if (maxX - minX < 5 || maxY - minY < 5) return null;
-        return new Room(minX, minY, maxX - minX + 1, maxY - minY + 1);
+        // Puzzles and traps occupy one compact tile. A door or a partly revealed
+        // long room must never acquire a permanent label from a sliver of colour.
+        int width = maxX - minX + 1, height = maxY - minY + 1;
+        if (width < 6 || height < 6 || Math.min(width, height) < Math.max(width, height) * .75) return null;
+        return new Room(minX, minY, width, height);
     }
 
     private static void step(byte[] colors, boolean[] seen, ArrayDeque<Integer> queue, int index, byte colour) {
-        if (!seen[index] && colors[index] == colour) { seen[index] = true; queue.add(index); }
+        if (!seen[index] && base(colors[index]) == base(colour)) { seen[index] = true; queue.add(index); }
     }
 
     static boolean matches(byte packed, Kind kind) {
-        if ((packed & 255) < 4) return false; // transparent: the gaps between rooms
-        int color = MapColor.getColorFromPackedId(packed & 255);
-        int r = (color >>> 16) & 255, g = (color >>> 8) & 255, b = color & 255;
+        // The low two bits are shading, not room type. The old RGB threshold also
+        // accepted ordinary brown/podzol: the recording showed "Trap" stuck on a
+        // long room after its undiscovered tiles joined up. Match the server's
+        // actual palette entries, at every brightness, instead of "orange-ish".
         return switch (kind) {
-            case PUZZLE -> r > 55 && b > 70 && r > g * 1.25 && b > g * 1.25 && b > r * .48 && r > b * .48;
-            case TRAP -> r > 120 && g > r * .3 && g < r * .75 && b < r * .4;
+            case PUZZLE -> base(packed) == MapColor.COLOR_PURPLE.id || base(packed) == MapColor.COLOR_MAGENTA.id;
+            case TRAP -> base(packed) == MapColor.COLOR_ORANGE.id;
         };
     }
+
+    private static int base(byte packed) { return (packed & 255) >>> 2; }
 
     /**
      * A name as the reference map writes it: one word on one line, more words split in two
@@ -104,14 +109,4 @@ final class DungeonRooms {
         return List.of(bestTop, bestBottom);
     }
 
-    /**
-     * The facing a vanilla map gives a player looking along {@code yaw}, in sixteenths of
-     * a turn. Lets us pick our own marker out of several unnamed ones: it is the one
-     * facing the way we are.
-     */
-    static int rot(float yaw) {
-        double wrapped = ((yaw % 360) + 540) % 360 - 180;
-        double d = wrapped < 0 ? wrapped - 8 : wrapped + 8;
-        return (int) (d * 16 / 360) & 15;
-    }
 }

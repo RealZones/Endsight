@@ -83,7 +83,7 @@ public final class Beacon {
             targetWorld = mc.level; targetRange = range;
             targets[0] = targets[1] = null; targetReadAt[0] = targetReadAt[1] = 0;
         }
-        if (!enabled) return;
+        if (!enabled || !com.endsight.Servers.active()) return;
         LocalPlayer player = mc.player;
         if (player == null || mc.level == null || mc.options.hideGui) return;
         if (!com.endsight.hud.Area.end()) return;

@@ -1,5 +1,6 @@
 package com.endsight.hud;
 
+import com.endsight.ui.Anim;
 import com.endsight.ui.Draw;
 import com.endsight.ui.Theme;
 import net.minecraft.client.Minecraft;
@@ -104,14 +105,18 @@ public final class Alert {
 
         long since = now - shown;
         long left = until - now;
-        float fade = Math.min(1f, Math.min(since / 100f, left / 300f));
+        float in = Anim.outQuint(since / 200f);
+        float fade = Math.min(Math.min(1f, since / 120f), Math.min(1f, left / 300f));
         float alpha = fade * (float) Math.min(1.0, (opacityPct / 100.0) * weight);
         if (alpha <= 0.01f) return;
 
         Font font = mc.font;
         int sw = mc.getWindow().getGuiScaledWidth();
         int sh = mc.getWindow().getGuiScaledHeight();
-        float s = (float) (scalePct / 100.0) * weight;
+        // Settles from 92% as it fades in, so it lands rather than blinks on. Only the
+        // first show: a countdown keeps its original shown time, so a ticking numeral
+        // does not pulse every second.
+        float s = (float) (scalePct / 100.0) * weight * (.92f + .08f * in);
 
         g.nextStratum();
         var pose = g.pose();

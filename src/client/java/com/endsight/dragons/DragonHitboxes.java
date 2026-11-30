@@ -38,7 +38,7 @@ public final class DragonHitboxes {
     }
 
     static void draw() {
-        if (!enabled) return;
+        if (!enabled || !com.endsight.Servers.active()) return;
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null || mc.player == null) return;
         // F3+B already draws both kinds of box. Avoid drawing them twice in that mode.

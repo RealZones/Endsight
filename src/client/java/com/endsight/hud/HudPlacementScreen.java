@@ -34,10 +34,25 @@ public final class HudPlacementScreen extends Screen {
     private String dragging;
     private int grabX, grabY;
     private final Map<String, int[]> bounds = new HashMap<>();
+    /**
+     * What was really on screen when this opened. Drawing every readout's sample at once
+     * piled a dozen of them on each other, so by default only these are shown; Show all
+     * brings the rest back for placing something that only appears in a fight.
+     */
+    private final java.util.Set<String> live = new java.util.HashSet<>();
+    private static boolean showAll;
+    /** The two switches at the top, {x, y, w, h}, recomputed each frame like everything else. */
+    private int[] allBox = new int[4], chatBox = new int[4];
 
     public HudPlacementScreen(Screen parent) {
         super(Component.literal("Move HUD"));
         this.parent = parent;
+        for (String id : HudLayout.ids()) if (HudLayout.liveWithin(id, 3000)) live.add(id);
+    }
+
+    /** With nothing up (the hub, between fights) there is nothing to filter to. */
+    private boolean everything() {
+        return showAll || live.isEmpty();
     }
 
     /**
@@ -61,6 +76,7 @@ public final class HudPlacementScreen extends Screen {
         for (String id : HudLayout.ids()) {
             HudLayout.Renderer r = HudLayout.renderer(id);
             if (r == null) continue;
+            if (!everything() && !live.contains(id)) continue;
 
             // Measured, not drawn: an element's size depends on the text it happens to be
             // showing and its position depends on the size, so the size has to come first.
@@ -93,13 +109,45 @@ public final class HudPlacementScreen extends Screen {
             if (snapX != Integer.MIN_VALUE) g.fill(snapX, 0, snapX + 1, height, guide);
             if (snapY != Integer.MIN_VALUE) g.fill(0, snapY, width, snapY + 1, guide);
         }
+        drawSwitches(g, mouseX, mouseY);
         String hint = "Drag to place  ·  snaps to edges and centre, shift to skip  ·  Scroll to resize  ·  Right-click to reset  ·  Esc when done";
-        Draw.textCentered(g, font, hint, width / 2, height - 26, Theme.muted());
+        Draw.textCentered(g, font, hint, width / 2, height - 36, Theme.muted());
+    }
+
+    private void drawSwitches(GuiGraphicsExtractor g, int mx, int my) {
+        String all = live.isEmpty() ? "Nothing on screen: showing all"
+                : showAll ? "Showing all  \u00b7  click for on screen only" : "On screen only (" + live.size() + ")  \u00b7  click to show all";
+        String chat = "Drag HUD in chat: " + (ChatHudDrag.enabled() ? "On" : "Off");
+        int aw = font.width(all) + 16, cw = font.width(chat) + 16, gap = 6;
+        int x = (width - aw - cw - gap) / 2, y = height - 22;   // the bottom edge: readouts default to the top and sides
+        allBox = new int[]{x, y, aw, 16};
+        chatBox = new int[]{x + aw + gap, y, cw, 16};
+        pill(g, allBox, all, !live.isEmpty() && !showAll, mx, my);
+        pill(g, chatBox, chat, ChatHudDrag.enabled(), mx, my);
+    }
+
+    private void pill(GuiGraphicsExtractor g, int[] b, String label, boolean on, int mx, int my) {
+        boolean hot = in(b, mx, my);
+        Draw.roundedRect(g, b[0], b[1], b[2], b[3], 5, hot ? Theme.hover() : Theme.raised());
+        if (on) Draw.roundedOutline(g, b[0], b[1], b[2], b[3], 5, Theme.accent(), 0x00000000);
+        Draw.textCentered(g, font, label, b[0] + b[2] / 2, b[1] + 4, on ? Theme.accent() : Theme.text());
+    }
+
+    private static boolean in(int[] b, double mx, double my) {
+        return mx >= b[0] && mx < b[0] + b[2] && my >= b[1] && my < b[1] + b[3];
     }
 
     @Override
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
         int mx = (int) event.x(), my = (int) event.y();
+        if (event.button() == 0 && in(allBox, mx, my)) {
+            if (!live.isEmpty()) showAll = !showAll;
+            return true;
+        }
+        if (event.button() == 0 && in(chatBox, mx, my)) {
+            ChatHudDrag.enabled(!ChatHudDrag.enabled());
+            return true;
+        }
 
         for (Map.Entry<String, int[]> e : bounds.entrySet()) {
             int[] b = e.getValue();

@@ -25,7 +25,7 @@ public final class VoidFragments {
 
     public static void init() {
         ClientReceiveMessageEvents.GAME.register((message, overlay) -> {
-            if (overlay) return;
+            if (overlay || !com.endsight.Servers.active()) return;
             String line = Zealots.strip(message.getString()).trim();
             if (!DragonTimer.isPlayerChat(line) && MiningSession.acceptsMiningDrop()) {
                 long count = announced(line);

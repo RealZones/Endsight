@@ -87,11 +87,24 @@ public final class MenuButton {
 
     /** The slot a button lives in, or null when this is not the menu or something real sits there. */
     private static Slot slot(AbstractContainerScreen<?> screen, Button b) {
-        if (!enabled || !Zealots.strip(screen.getTitle().getString()).trim().equals(MENU)) return null;
+        if (!enabled || !com.endsight.Servers.active() || !isMenu(screen)) return null;
         List<Slot> slots = screen.getMenu().slots;
         if (slots.size() <= b.slot()) return null;
         Slot slot = slots.get(b.slot());
         return free(slot.getItem()) ? slot : null;
+    }
+
+    // A screen's title is final, so whether it is the menu is decided once per screen.
+    // This ran per button per frame, and again on every tooltip, flattening the title.
+    private static AbstractContainerScreen<?> titledScreen;
+    private static boolean titledMenu;
+
+    private static boolean isMenu(AbstractContainerScreen<?> screen) {
+        if (screen != titledScreen) {
+            titledMenu = Zealots.strip(screen.getTitle().getString()).trim().equals(MENU);
+            titledScreen = screen;
+        }
+        return titledMenu;
     }
 
     /** Empty, or the blank glass pane the menu pads its empty slots with. */

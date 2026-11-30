@@ -128,7 +128,7 @@ public final class DamageNumbers {
 
     private static void scan() {
         Minecraft mc = Minecraft.getInstance();
-        if (!enabled || mc.level == null || mc.player == null) {
+        if (!enabled || !com.endsight.Servers.active() || mc.level == null || mc.player == null) {
             if (!tracked.isEmpty()) tracked = new HashMap<>();
             return;
         }

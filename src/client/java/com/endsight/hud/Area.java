@@ -44,15 +44,36 @@ public final class Area {
             .filter(f -> f.isColor() && f.getColor() != null).toArray(net.minecraft.ChatFormatting[]::new);
 
     /** One synchronous read, shared by callers asking several questions about the same sidebar. */
-    public record Sidebar(List<String> raw) {
+    public static final class Sidebar {
+        private final List<String> raw;
+        // Stripped and classified once per read. recentSidebar hands the same read to
+        // every frame for 50 ms, and the Slayer HUD asks it three questions a frame;
+        // each question used to strip every line again, and shows() ran the place
+        // regex on each one - most of what the Slayer readout cost in a profile.
+        private final String[] plain;
+        private Where[] places;
+
+        public Sidebar(List<String> raw) {
+            this.raw = raw;
+            plain = new String[raw.size()];
+            for (int i = 0; i < plain.length; i++) plain[i] = Zealots.strip(raw.get(i)).trim();
+        }
+
+        public List<String> raw() { return raw; }
+
         public String line(String prefix) {
-            for (String text : raw) if (Zealots.strip(text).trim().startsWith(prefix)) return text;
+            for (int i = 0; i < plain.length; i++) if (plain[i].startsWith(prefix)) return raw.get(i);
             return null;
         }
 
         public boolean shows(Where place) {
             if (place == Where.UNKNOWN) return false;
-            for (String text : raw) if (placeLine(Zealots.strip(text).trim()) == place) return true;
+            if (places == null) {
+                Where[] read = new Where[plain.length];
+                for (int i = 0; i < read.length; i++) read[i] = placeLine(plain[i]);
+                places = read;
+            }
+            for (Where w : places) if (w == place) return true;
             return false;
         }
     }

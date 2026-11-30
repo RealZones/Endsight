@@ -37,7 +37,15 @@ public class SettingsScreen extends Screen {
     private String settingsQuery = "";
     private final Set<Integer> collapsed = new HashSet<>();
 
+    /** Where the page is going. Wheel, clamping and restore all write this. */
     private int scroll;
+    /**
+     * Where the page is drawn: chases {@link #scroll} each frame. A wheel tick used to
+     * move the page 26 units in one frame, which reads as a cut, not a scroll. Layout
+     * and hit testing both read this, so a click lands on what is on screen.
+     */
+    private float shownScroll;
+    private final Anim scrollAnim = new Anim();
     private int contentHeight;
     private Setting.Slider dragging;
     /** The id waiting for a key, or null. One at a time - two would race for the press. */
@@ -53,13 +61,17 @@ public class SettingsScreen extends Screen {
     private final Map<String, Anim> anims = new HashMap<>();
     private final List<Row> rows = new ArrayList<>();
     private List<SettingsOutline.Entry> outline;
-    private int outlineShape;
+    private List<Setting> outlineSettings;
+    private int outlineSize;
+    private Set<Integer> outlineCollapsed = Set.of();
+    private String outlineQuery = "";
+    private long outlineAt;
     private Setting.Command outlineFocus;
 
     private record Row(Setting setting, int index, boolean expanded, boolean matching, int children,
                        int x, int y, int w, int h) {
     }
-    private record WrappedNote(Font font, String text, int width, List<String> lines) { }
+    private record WrappedNote(Font font, String text, int width, List<String> lines, long at) { }
     private final Map<Setting.Note, WrappedNote> wrappedNotes = new IdentityHashMap<>();
 
     private static final int ROW_H = 46;
@@ -75,10 +87,18 @@ public class SettingsScreen extends Screen {
     }
 
     private List<String> noteLines(Setting.Note note, int width) {
-        String text = note.description();
         WrappedNote cached = wrappedNotes.get(note);
-        if (cached == null || cached.font() != font || cached.width() != width || !cached.text().equals(text)) {
-            cached = new WrappedNote(font, text, width, Draw.wrap(font, text, Math.max(20, width - 16), NOTE_LINES));
+        long now = System.currentTimeMillis();
+        // description() is live and some build it from scratch (Powder Tracker formats and
+        // filters upgrades), so it is only re-asked a few times a second, not per measure.
+        if (cached != null && cached.font() == font && cached.width() == width && now - cached.at() < 250) {
+            return cached.lines();
+        }
+        String text = note.description();
+        if (cached != null && cached.font() == font && cached.width() == width && cached.text().equals(text)) {
+            wrappedNotes.put(note, cached = new WrappedNote(font, text, width, cached.lines(), now));
+        } else {
+            cached = new WrappedNote(font, text, width, Draw.wrap(font, text, Math.max(20, width - 16), NOTE_LINES), now);
             wrappedNotes.put(note, cached);
         }
         return cached.lines();
@@ -119,6 +139,7 @@ public class SettingsScreen extends Screen {
         else if (embedded) collapsed.addAll(SettingsOutline.initiallyCollapsed(module.settings()));
         if (!embedded) {
             this.scroll = scrolls.getOrDefault(module.id(), 0);
+            this.shownScroll = scroll;
             openModule = module.id();
         }
     }
@@ -219,7 +240,7 @@ public class SettingsScreen extends Screen {
         rows.clear();
         int x = contentX() + (embedded ? 12 : Theme.PAD);
         int w = Math.max(40, contentW() - (embedded ? 24 : Theme.PAD * 2));
-        int start = embedded ? embeddedY : contentTop() + Theme.PAD - scroll;
+        int start = embedded ? embeddedY : contentTop() + Theme.PAD - Math.round(shownScroll);
         int y = start;
 
         for (SettingsOutline.Entry entry : outline()) {
@@ -242,11 +263,24 @@ public class SettingsScreen extends Screen {
      */
     private List<SettingsOutline.Entry> outline() {
         List<Setting> settings = module.settings();
-        int shape = 31 * collapsed.hashCode() + settings.size();
-        if (outline == null || !settingsQuery.isEmpty() || shape != outlineShape || editing != outlineFocus) {
+        long now = System.currentTimeMillis();
+        // The collapsed set is compared by value, not by hashCode. A Set<Integer>'s hash is
+        // the sum of its members, so collapsing section 0 changed nothing and the first
+        // section ignored clicks; {1,4} and {2,3} collided the same way.
+        boolean stale = outline == null || settings != outlineSettings || settings.size() != outlineSize
+                || !collapsed.equals(outlineCollapsed) || editing != outlineFocus
+                || !settingsQuery.equals(outlineQuery)
+                // A search matches live text, so it is refreshed, but a few times a second
+                // rather than on each of the several layout() passes per frame.
+                || (!settingsQuery.isEmpty() && now - outlineAt > 150);
+        if (stale) {
             outline = SettingsOutline.visible(settings, settingsQuery, collapsed, editing);
-            outlineShape = shape;
+            outlineSettings = settings;
+            outlineSize = settings.size();
+            outlineCollapsed = Set.copyOf(collapsed);
             outlineFocus = editing;
+            outlineQuery = settingsQuery;
+            outlineAt = now;
         }
         return outline;
     }
@@ -256,7 +290,21 @@ public class SettingsScreen extends Screen {
     }
 
     private Anim anim(String key) {
-        return anims.computeIfAbsent(key, k -> new Anim(0f));
+        return anims.computeIfAbsent(key, k -> new Anim());
+    }
+
+    /**
+     * A control's animation, keyed by the setting object itself and a slot (0 the row,
+     * 1 the control, 2 a second part such as a command's remove button). These were
+     * "row:" + label and "val:" + label: two strings built per row per frame, and two
+     * settings sharing a label shared one hover.
+     */
+    private final Map<Object, Anim[]> slots = new java.util.IdentityHashMap<>();
+
+    private Anim anim(Object key, int slot) {
+        Anim[] a = slots.computeIfAbsent(key, k -> new Anim[3]);
+        if (a[slot] == null) a[slot] = new Anim();
+        return a[slot];
     }
 
     /** Where a slider's track runs. Shared by drawing and dragging so they cannot disagree. */
@@ -275,12 +323,12 @@ public class SettingsScreen extends Screen {
     @Override
     public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float partialTick) {
         super.extractRenderState(g, mouseX, mouseY, partialTick);
+        // One layout a frame: a target clamped here is glided to from the next frame,
+        // which is too soon to see and saves laying the page out twice.
+        shownScroll = scrollAnim.glide(scroll, Theme.GLIDE_MS);
         layout();
         int clamped = Math.max(0, Math.min(scroll, maxScroll()));
-        if (clamped != scroll) {
-            scroll = clamped;
-            layout();
-        }
+        if (clamped != scroll) scroll = clamped;
 
         Font font = this.font;
         g.fill(0, 0, width, height, Theme.scrim());
@@ -359,7 +407,7 @@ public class SettingsScreen extends Screen {
         int w = valueWidth(r, text, 34);
         int cx = r.x + r.w - w, cy = r.y + r.h / 2 - 10;
         boolean open = picker.setting() == c;
-        float a = anim("val:" + c.label()).to(open || contains(cx, cy, w, 20, mouseX, mouseY) ? 1f : 0f, Theme.EASE_FAST);
+        float a = anim(c, 1).to(open || contains(cx, cy, w, 20, mouseX, mouseY) ? 1f : 0f, Theme.EASE_FAST);
         Draw.roundedRect(g, cx, cy, w, 20, Theme.RADIUS - 2, Draw.lerp(Theme.raised(), Theme.hover(), a));
         Draw.roundedRect(g, cx + 7, cy + 5, 10, 10, 3, Setting.Color.live(v));
         Draw.text(g, font, Draw.fit(font, text, Math.max(10, w - 28)), cx + 23, cy + 6,
@@ -394,12 +442,17 @@ public class SettingsScreen extends Screen {
         g.enableScissor(contentX(), top, contentX() + contentW(), bottom);
         for (Row r : rows) {
             if (r.y + r.h <= top || r.y >= bottom) continue;
+            // A stratum per row, as in the module list: rows do not overlap.
+            if (g != null) g.nextStratum();
 
             if (r.setting instanceof Setting.Section sec) {
                 int ty = r.y + (r.h - 9) / 2;
                 int color = r.matching ? Theme.accent() : Theme.muted();
-                MenuIcons.arrow(g, r.x, ty - 2,
-                        r.expanded ? MenuIcons.Arrow.DOWN : MenuIcons.Arrow.RIGHT, color);
+                // Cross-fades like the module arrow in the browser, which this sits inside;
+                // it was the one arrow in the panel that swapped in a frame.
+                float open = anim(sec, 1).to(r.expanded ? 1f : 0f, Theme.EASE_FAST);
+                MenuIcons.arrow(g, r.x, ty - 2, MenuIcons.Arrow.RIGHT, color, 1 - open);
+                MenuIcons.arrow(g, r.x, ty - 2, MenuIcons.Arrow.DOWN, color, open);
                 // No child count: an open section shows it, and on a closed one a "1" only asked for a click.
                 Draw.text(g, font, Draw.fit(font, sec.label(), r.w - 16), r.x + 16, ty, color);
                 Draw.rect(g, r.x, r.y + r.h - 1, r.w, 1, Theme.hair());
@@ -424,8 +477,11 @@ public class SettingsScreen extends Screen {
             if (FeatureCatalog.head(r.setting) && r != rows.getFirst())
                 Draw.rect(g, r.x - 8, r.y - HEAD_GAP / 2 - 3, r.w + 16, 1, Theme.line());
             boolean hovered = contains(r.x, r.y, r.w, r.h, mouseX, mouseY);
-            float h = anim("row:" + r.setting.label()).to(hovered ? 1f : 0f, Theme.EASE_FAST);
-            Draw.roundedRect(g, r.x - 8, r.y, r.w + 16, r.h, Theme.RADIUS,
+            float h = anim(r.setting, 0).to(hovered ? 1f : 0f, Theme.EASE_FAST);
+            // Embedded, this sits 3 to 8 units inside a module body rounded at 5, so its own
+            // corners must be tighter than that or the inner shape is rounder than the one
+            // holding it and looks pinched. Standalone it sits on the open page and keeps 10.
+            Draw.roundedRect(g, r.x - 8, r.y, r.w + 16, r.h, embedded ? 3 : Theme.RADIUS,
                     Draw.lerp(embedded ? Theme.surface() : Theme.bg(), embedded ? Theme.raised() : Theme.surface(), h));
 
             if (r.setting instanceof Setting.Command c) {
@@ -442,7 +498,7 @@ public class SettingsScreen extends Screen {
             }
 
             if (r.setting instanceof Setting.Toggle t) {
-                float on = anim("val:" + t.label()).to(t.get().getAsBoolean() ? 1f : 0f, Theme.EASE_FAST);
+                float on = anim(t, 1).to(t.get().getAsBoolean() ? 1f : 0f, Theme.EASE_FAST);
                 drawToggle(g, r.x + r.w - 22, r.y + r.h / 2 - 5, on);
             } else if (r.setting instanceof Setting.Slider s) {
                 drawSlider(g, font, r, s, mouseX, mouseY);
@@ -450,12 +506,18 @@ public class SettingsScreen extends Screen {
                 String v = c.get().get();
                 int w = valueWidth(r, v, 20);
                 int cx = r.x + r.w - w;
-                float a = anim("val:" + c.label())
+                float a = anim(c, 1)
                         .to(contains(cx, r.y + r.h / 2 - 10, w, 20, mouseX, mouseY) ? 1f : 0f, Theme.EASE_FAST);
                 Draw.roundedRect(g, cx, r.y + r.h / 2 - 10, w, 20, Theme.RADIUS - 2,
                         Draw.lerp(Theme.raised(), Theme.hover(), a));
                 Draw.textCentered(g, font, Draw.fit(font, v, w - 12), cx + w / 2, r.y + r.h / 2 - 4,
                         Draw.lerp(Theme.muted(), Theme.text(), a));
+            } else if (r.setting instanceof Setting.Text t) {
+                String value = t.get().get().isBlank() ? "Edit" : t.get().get();
+                int w = valueWidth(r, value, 20), x = r.x + r.w - w;
+                Draw.roundedRect(g, x, r.y + r.h / 2 - 10, w, 20, Theme.RADIUS - 2, Theme.raised());
+                Draw.textCentered(g, font, Draw.fit(font, value, w - 12), x + w / 2,
+                        r.y + r.h / 2 - 4, Theme.text());
             } else if (r.setting instanceof Setting.Color c) {
                 drawSwatch(g, font, r, c, mouseX, mouseY);
             } else if (r.setting instanceof Setting.Action act) {
@@ -465,7 +527,7 @@ public class SettingsScreen extends Screen {
                 String v = act.button();
                 int w = valueWidth(r, v, 20);
                 int cx = r.x + r.w - w;
-                float a = anim("val:" + act.label())
+                float a = anim(act, 1)
                         .to(contains(cx, r.y + r.h / 2 - 10, w, 20, mouseX, mouseY) ? 1f : 0f, Theme.EASE_FAST);
                 Draw.roundedRect(g, cx, r.y + r.h / 2 - 10, w, 20, Theme.RADIUS - 2,
                         Draw.lerp(Draw.alpha(Theme.accent(), 0.18f), Theme.accent(), a));
@@ -496,6 +558,7 @@ public class SettingsScreen extends Screen {
             case Setting.Choice choice -> valueWidth(row, choice.get().get(), 20);
             case Setting.Color color -> valueWidth(row, Setting.Color.hex(color.get().getAsInt()), 34);
             case Setting.Action action -> valueWidth(row, action.button(), 20);
+            case Setting.Text text -> valueWidth(row, text.get().get().isBlank() ? "Edit" : text.get().get(), 20);
             case Setting.KeyAction action -> actionWidth(row, action) + CHIP_W + 8;
             default -> 0;
         };
@@ -556,7 +619,7 @@ public class SettingsScreen extends Screen {
         int fill = (int) Math.round(tw * f);
 
         boolean over = contains(tx - 4, ty - 8, tw + 8, 16, mouseX, mouseY);
-        float a = anim("val:" + s.label()).to(over || dragging == s ? 1f : 0f, Theme.EASE_FAST);
+        float a = anim(s, 1).to(over || dragging == s ? 1f : 0f, Theme.EASE_FAST);
 
         Draw.roundedRect(g, tx, ty, tw, TRACK_H, TRACK_H / 2, Theme.line());
         if (fill > 0) {
@@ -581,9 +644,13 @@ public class SettingsScreen extends Screen {
                           int mouseX, int mouseY) {
         boolean listening = id.equals(binding);
         boolean hovered = contains(x, y, CHIP_W, CHIP_H, mouseX, mouseY);
-        float a = anim("bind:" + id).to(hovered || listening ? 1f : 0f, Theme.EASE_FAST);
+        // By equality, not identity: an id is not promised to be the same String object
+        // each frame, and an identity map would grow by one entry a frame if it is not.
+        float a = anim(id).to(hovered || listening ? 1f : 0f, Theme.EASE_FAST);
         Keybinds.chip(g, font, id, x, y, a, listening);
     }
+
+    private final Draw.Caret caret = new Draw.Caret();
 
     // A command row: [ /command field ..................... ] [ key ] [ x ]
     private static final int REMOVE_W = 18;
@@ -596,7 +663,7 @@ public class SettingsScreen extends Screen {
         int fy = r.y + r.h / 2 - 10, fw = cmdFieldW(r);
         boolean focus = editing == c;
         boolean over = contains(r.x, fy, fw, 20, mouseX, mouseY);
-        float a = anim("cmd:" + c.id()).to(focus || over ? 1f : 0f, Theme.EASE_FAST);
+        float a = anim(c, 1).to(focus || over ? 1f : 0f, Theme.EASE_FAST);
         Draw.roundedRect(g, r.x, fy, fw, 20, Theme.RADIUS - 2, Draw.lerp(Theme.raised(), Theme.hover(), a));
         if (focus) Draw.roundedOutline(g, r.x, fy, fw, 20, Theme.RADIUS - 2, Theme.accent(), Theme.raised());
         String text = c.command();
@@ -615,7 +682,7 @@ public class SettingsScreen extends Screen {
             g.fill(left, fy + 4, right, fy + 15, Draw.alpha(Theme.accent(), .35f));
         }
         Draw.text(g, font, shown, r.x + 7, fy + 6, empty && !focus ? Theme.dim() : Theme.text());
-        if (focus && (System.currentTimeMillis() / 500) % 2 == 0) {
+        if (focus && caret.on(text, cursor)) {
             int caret = r.x + 7 + font.width(text.substring(start, cursor));
             g.fill(caret, fy + 4, caret + 1, fy + 15, Theme.text());
         }
@@ -624,7 +691,7 @@ public class SettingsScreen extends Screen {
 
         int xx = r.x + r.w - REMOVE_W;
         boolean overX = contains(xx, fy, REMOVE_W, 20, mouseX, mouseY);
-        float ax = anim("cmdx:" + c.id()).to(overX ? 1f : 0f, Theme.EASE_FAST);
+        float ax = anim(c, 2).to(overX ? 1f : 0f, Theme.EASE_FAST);
         Draw.textCentered(g, font, "x", xx + REMOVE_W / 2, fy + 6, Draw.lerp(Theme.dim(), Theme.neg(), ax));
     }
 
@@ -633,7 +700,7 @@ public class SettingsScreen extends Screen {
         int bw = actionWidth(r, a);
         int by = r.y + r.h / 2 - 10;
         int bx = r.x + r.w - CHIP_W - 8 - bw;
-        float on = anim("keyact:" + a.id())
+        float on = anim(a, 1)
                 .to(contains(bx, by, bw, 20, mouseX, mouseY) ? 1f : 0f, Theme.EASE_FAST);
         Draw.roundedRect(g, bx, by, bw, 20, Theme.RADIUS - 2,
                 Draw.lerp(Draw.alpha(Theme.accent(), 0.18f), Theme.accent(), on));
@@ -643,14 +710,10 @@ public class SettingsScreen extends Screen {
         drawChip(g, font, a.id(), r.x + r.w - CHIP_W, r.y + r.h / 2 - CHIP_H / 2, mouseX, mouseY);
     }
 
+    // The accent, like the switches on the rows above: a switch is a choice, and green
+    // here said "healthy" while the same control on a row said nothing of the sort.
     private void drawToggle(GuiGraphicsExtractor g, int x, int y, float t) {
-        int w = 20, h = 10;
-        // The accent, like the switches on the rows above: a switch is a choice, and green
-        // here said "healthy" while the same control on a row said nothing of the sort.
-        Draw.roundedRect(g, x, y, w, h, h / 2, Draw.lerp(Theme.line(), Theme.accent(), t));
-        int knobX = x + 1 + (int) ((w - h) * t);
-        Draw.roundedRect(g, knobX, y + 1, h - 2, h - 2, (h - 2) / 2,
-                Draw.lerp(Theme.dim(), Theme.text(), t));
+        Draw.toggle(g, x, y, t);
     }
 
     // ── input ─────────────────────────────────────────────────────────────────
@@ -741,6 +804,10 @@ public class SettingsScreen extends Screen {
             }
             if (r.setting instanceof Setting.Choice c) {
                 c.next(event.button() == 1 ? -1 : 1);
+                return true;
+            }
+            if (r.setting instanceof Setting.Text t) {
+                minecraft.setScreen(new TextSettingScreen(minecraft.screen, t));
                 return true;
             }
             if (r.setting instanceof Setting.Color c) {

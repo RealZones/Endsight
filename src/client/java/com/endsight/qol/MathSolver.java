@@ -48,7 +48,7 @@ public final class MathSolver {
 
     public static void init() {
         ClientReceiveMessageEvents.GAME.register((message, overlay) -> {
-            if (!enabled || overlay) return;
+            if (!enabled || overlay || !com.endsight.Servers.active()) return;
             Matcher m = QUESTION.matcher(Zealots.strip(message.getString()));
             if (!m.find()) return;
             String answer;

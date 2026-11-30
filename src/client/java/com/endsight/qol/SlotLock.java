@@ -89,7 +89,7 @@ public final class SlotLock {
     }
 
     public static boolean on() {
-        return enabled;
+        return enabled && com.endsight.Servers.active();
     }
 
     /**
@@ -112,13 +112,13 @@ public final class SlotLock {
 
     public static boolean locked(Slot slot) {
         int i = index(slot);
-        return enabled && i >= 0 && LOCKED.contains(i);
+        return enabled && com.endsight.Servers.active() && i >= 0 && LOCKED.contains(i);
     }
 
     /** The hotbar slot this one is paired with, or -1. */
     public static int partner(Slot slot) {
         int i = index(slot);
-        if (!enabled || i < 0) return -1;
+        if (!enabled || !com.endsight.Servers.active() || i < 0) return -1;
         Integer other = BOUND.get(i);
         return other == null ? -1 : other;
     }
@@ -138,7 +138,7 @@ public final class SlotLock {
 
     /** A key-only gesture: press over one slot, move the pointer, release over another. */
     public static boolean keyPressed(AbstractContainerScreen<?> screen, int key) {
-        if (!enabled || key != Keybinds.get(KEY_ID) || key < 0) return false;
+        if (!enabled || !com.endsight.Servers.active() || key != Keybinds.get(KEY_ID) || key < 0) return false;
         if (!keyHeld) start(screen);
         return true;
     }
@@ -150,7 +150,7 @@ public final class SlotLock {
     }
 
     private static void tick(Minecraft mc) {
-        if (!enabled || !(mc.screen instanceof AbstractContainerScreen<?> screen) || !mc.isWindowActive()) {
+        if (!enabled || !com.endsight.Servers.active() || !(mc.screen instanceof AbstractContainerScreen<?> screen) || !mc.isWindowActive()) {
             clearGesture();
             return;
         }
@@ -251,7 +251,7 @@ public final class SlotLock {
      * chord puts your sword in your hand and the pickaxe back where it lives.
      */
     public static boolean intercept(AbstractContainerScreen<?> screen, Slot slot, int button, ContainerInput input) {
-        if (!enabled || slot == null) return false;
+        if (!enabled || !com.endsight.Servers.active() || slot == null) return false;
         int from = index(slot);
         int other = partner(slot);
         if (input == ContainerInput.QUICK_MOVE && other >= 0) {

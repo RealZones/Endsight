@@ -1,6 +1,7 @@
 package com.endsight.hooks;
 
 import com.endsight.storage.PowderTracker;
+import com.endsight.zealots.ZealotTracker;
 import net.minecraft.client.gui.Gui;
 import net.minecraft.network.chat.Component;
 import org.spongepowered.asm.mixin.Mixin;
@@ -18,5 +19,6 @@ abstract class OverlayMessageMixin {
     @Inject(method = "setOverlayMessage", at = @At("HEAD"))
     private void endsight$overlay(Component message, boolean tinted, CallbackInfo ci) {
         PowderTracker.onActionBar(message.getString());
+        ZealotTracker.onActionBar(message.getString());
     }
 }

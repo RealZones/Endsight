@@ -86,7 +86,7 @@ public final class EndsightDemo {
                 "FPS, your ping and the server's tick rate, in a pill.", "Visual"));
 
         // Chat: what you turn on first, down to the one you rarely touch.
-        r.add(Module.placeholder("qol.abilityspam", "Ability Spam",
+        r.add(Module.placeholder("qol.abilityspam", "Chat Spam",
                 "One cooldown line with a count, or none.", "Chat"));
         r.add(Module.placeholder("qol.copychat", "Copy Chat",
                 "Right-click a chat line to copy it.", "Chat"));

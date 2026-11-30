@@ -53,6 +53,22 @@ public final class HudLayout {
     private static final Map<String, Screen> BOUNDS_SCREEN = new LinkedHashMap<>();
     private static final List<String> MENU_REQUESTS = new ArrayList<>();
     private static boolean drawingOverMenu;
+    /** When each element last drew for real, so Edit HUD can show only what is up right now. */
+    private static final Map<String, Long> LIVE = new java.util.HashMap<>();
+    /**
+     * Each readout's size as its last real draw returned it. A readout used to be built twice
+     * a frame: once with no graphics only to learn its size for placement, then again to draw.
+     * Its size changes only when its text does, so last frame's size places it; a change shows
+     * up one frame later, which is too short to see. A readout with no size yet, or one that
+     * was empty, is still measured first, so nothing appears in the wrong place.
+     */
+    private static final Map<String, int[]> SIZES = new java.util.HashMap<>();
+
+    /** Whether the element drew live (not as a sample) within the last {@code ms}. */
+    public static boolean liveWithin(String id, long ms) {
+        Long t = LIVE.get(id);
+        return t != null && System.currentTimeMillis() - t < ms;
+    }
 
     public static void init() {
         ScreenEvents.AFTER_INIT.register((mc, screen, width, height) -> {
@@ -126,6 +142,10 @@ public final class HudLayout {
      *                  slots and recipe panes so invisible controls cannot steal clicks.
      */
     public static void draw(String id, GuiGraphicsExtractor g, Font font, boolean sample, boolean overMenus) {
+        // Every readout and tracker card funnels through here, so one gate darkens them
+        // all off Dragsim. The placement-screen sample is exempt: it only shows inside the
+        // menu, which is itself gated, and the game tests render through it.
+        if (!sample && !com.endsight.Servers.active()) return;
         Element e = ELEMENTS.get(id);
         if (e == null) return;
         var mc = net.minecraft.client.Minecraft.getInstance();
@@ -138,7 +158,8 @@ public final class HudLayout {
         }
         int sw = mc.getWindow().getGuiScaledWidth(), sh = mc.getWindow().getGuiScaledHeight();
         float s = scale(id);
-        int[] size = e.renderer().draw(null, font, 0, 0, sample);
+        int[] size = sample ? null : SIZES.get(id);
+        if (size == null || size[0] <= 0 || size[1] <= 0) size = e.renderer().draw(null, font, 0, 0, sample);
         int w = Math.round(size[0] * s), h = Math.round(size[1] * s);
         int x = x(id, w, sw), y = y(id, h, sh);
         if (!sample && !overMenus && mc.screen instanceof AbstractContainerScreen<?> container
@@ -150,19 +171,24 @@ public final class HudLayout {
             return;
         }
         Readout.mirror = x + w / 2 > sw / 2;
-        BOUNDS.put(id, new int[]{x, y, w, h});
+        int[] bounds = BOUNDS.get(id);
+        if (bounds == null) BOUNDS.put(id, new int[]{x, y, w, h});
+        else { bounds[0] = x; bounds[1] = y; bounds[2] = w; bounds[3] = h; }
         BOUNDS_SCREEN.put(id, mc.screen);
+        if (!sample) LIVE.put(id, System.currentTimeMillis());
+        int[] drawn;
         if (Math.abs(s - 1f) < 0.01f) {
             // As designed: drawn straight at its place, the way every readout always was.
-            e.renderer().draw(g, font, x, y, sample);
+            drawn = e.renderer().draw(g, font, x, y, sample);
         } else {
             var pose = g.pose();
             pose.pushMatrix();
             pose.translate((float) x, (float) y);
             pose.scale(s, s);
-            e.renderer().draw(g, font, 0, 0, sample);
+            drawn = e.renderer().draw(g, font, 0, 0, sample);
             pose.popMatrix();
         }
+        if (!sample && drawn != null) SIZES.put(id, drawn);
         Readout.mirror = false;
     }
 

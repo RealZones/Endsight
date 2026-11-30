@@ -76,6 +76,7 @@ public final class Config {
         migrate(p);
 
         registry.loadBrowserState(p);
+        Theme.menuStyle(p.getProperty("menuStyle", "Pages"));
         try { Theme.panelOpacity(Float.parseFloat(p.getProperty("menuOpacity", Float.toString(Theme.DEFAULT_OPACITY)))); }
         catch (NumberFormatException keepDefault) { }
         com.endsight.hud.ChatHudDrag.enabled(!"false".equals(p.getProperty("chatHudDrag")));
@@ -136,9 +137,10 @@ public final class Config {
                     // The old boss-only toggle now also controls the constant tile tracer.
                     raw = p.getProperty(base + ".set.Spawn tracer");
                 }
-                if (raw == null && m.id().equals("slayer.timer") && s.label().equals("Start Slayer Quest")) {
-                    raw = p.getProperty("module.alerts.set.Start Slayer Quest",
-                            p.getProperty("module.alerts.set.No slayer quest"));
+                if (raw == null && m.id().equals("slayer.boss")
+                        && (s.label().equals("Highlight beams") || s.label().equals("Beams popup"))) {
+                    // Both were one "Beams alert" switch; whoever had it off keeps both off.
+                    raw = p.getProperty(base + ".set.Beams alert");
                 }
                 if (raw == null) continue;
                 apply(s, raw);
@@ -166,6 +168,8 @@ public final class Config {
             } else if (s instanceof Setting.Color c) {
                 int v = Setting.Color.parse(raw);
                 if (v != -1) c.set().accept(v);
+            } else if (s instanceof Setting.Text t) {
+                if (raw.length() <= t.maxLength() && t.valid().test(raw)) t.set().accept(raw);
             }
             // Section and Action hold nothing, so there is nothing to restore.
         } catch (RuntimeException e) {
@@ -181,6 +185,7 @@ public final class Config {
         registry.saveBrowserState(p);
         p.setProperty("palette", Theme.palette().name());
         p.setProperty("menuOpacity", Float.toString(Theme.panelOpacity()));
+        p.setProperty("menuStyle", Theme.menuStyle());
         p.setProperty("chatHudDrag", Boolean.toString(com.endsight.hud.ChatHudDrag.enabled()));
 
         com.endsight.hud.HudLayout.scales().forEach((id, s) -> p.setProperty("hud." + id + ".scale", String.valueOf(s)));
@@ -211,6 +216,8 @@ public final class Config {
                     p.setProperty(key, c.get().get());
                 } else if (s instanceof Setting.Color c) {
                     p.setProperty(key, Setting.Color.hex(c.get().getAsInt()));
+                } else if (s instanceof Setting.Text t) {
+                    p.setProperty(key, t.get().get());
                 }
             }
         }

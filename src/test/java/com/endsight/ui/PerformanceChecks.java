@@ -25,6 +25,7 @@ public final class PerformanceChecks {
         caps();
         sidebar();
         caches();
+        tps();
         ShapeGeometryChecks.run();
         for (int columns : new int[]{4, 18, 34}) {
             GuiRenderState before = grid(columns, 18, false), after = grid(columns, 18, true);
@@ -108,7 +109,7 @@ public final class PerformanceChecks {
                 }
                 fps.setBoolean(null, true); ping.setBoolean(null, true);
                 @SuppressWarnings("unchecked") List<String[]> sample = (List<String[]>) parts.invoke(null, null, true);
-                check(sample.size() == 3 && sample.getFirst()[1].equals("240") && sample.get(1)[1].equals("48ms")
+                check(sample.size() == 3 && sample.getFirst()[1].equals("240") && sample.get(1)[1].equals("48")
                         && sample.getLast()[1].equals("20.0"), "sample mode and toggles invalidate cached text");
             } finally {
                 fps.setBoolean(null, originalFps); ping.setBoolean(null, originalPing); rate.setDouble(null, originalRate);
@@ -171,6 +172,57 @@ public final class PerformanceChecks {
                     rows ? "row strata" : "original", (System.nanoTime() - start) / 100_000_000.0,
                     (bean.getCurrentThreadAllocatedBytes() - bytes) / 100.0);
         }
+    }
+
+    /** A lag spike must not read as the server slowing down; a slow or frozen server still must. */
+    private static void tps() {
+        try {
+            Class<?> stats = com.endsight.hud.ServerStats.class;
+            var record = stats.getDeclaredMethod("record", long.class, long.class); record.setAccessible(true);
+            var spike = stats.getDeclaredField("spikeUntil"); spike.setAccessible(true);
+            check(serve(record, 20, 0, 0, 0, 0, 15_000) == 20, "a steady server reads 20.0");
+            check(serve(record, 20, 9_000, 11_500, 0, 0, 11_600) == 20, "a 2.5 s lag spike reads 20.0 as it clears");
+            check(serve(record, 20, 9_000, 11_500, 0, 0, 14_000) == 20, "a 2.5 s lag spike reads 20.0 after");
+            check(Math.abs(serve(record, 15, 0, 0, 0, 0, 15_000) - 15) < 0.4, "a 15 TPS server reads 15");
+            check(Math.abs(serve(record, 15, 10_000, 12_500, 0, 0, 12_600) - 15) < 0.6, "a lag spike on a 15 TPS server still reads 15");
+            check(serve(record, 20, 0, 0, 6_000, 9_000, 12_500) < 18, "a 3 s server freeze shows as a drop");
+            spike.setLong(null, Long.MAX_VALUE);
+            check(serve(record, 15, 0, 0, 0, 0, 15_000) == 20, "TPS does not fall while ping is spiking");
+            spike.setLong(null, 0);
+            // A proxy switch: the new server's clock is far behind the old one's.
+            double shown = serve(record, 20, 0, 0, 0, 0, 0);
+            for (long t = 1_000; t <= 5_000; t += 1_000) shown = (double) record.invoke(null, 1_000_000 + t, 5_000_000 + t / 50);
+            for (long t = 6_000; t <= 12_000; t += 1_000) shown = (double) record.invoke(null, 1_000_000 + t, 100 + t / 50);
+            check(shown == 20, "a server switch does not read as 0.0");
+        } catch (ReflectiveOperationException error) { throw new AssertionError(error); }
+    }
+
+    /**
+     * Feeds ServerStats the clock packets of a server at {@code tps}: one every twenty of
+     * its ticks, 40 ms of latency, handled on the next 50 ms client tick. Packets sent
+     * during the stall all arrive when it clears; during the freeze the server does not tick.
+     */
+    private static double serve(java.lang.reflect.Method record, double tps, long stallFrom, long stallTo,
+                                long freezeFrom, long freezeTo, long until) throws ReflectiveOperationException {
+        Class<?> stats = com.endsight.hud.ServerStats.class;
+        var clock = stats.getDeclaredField("clock"); clock.setAccessible(true);
+        var rate = stats.getDeclaredField("rate"); rate.setAccessible(true);
+        ((java.util.Collection<?>) clock.get(null)).clear();
+        rate.setDouble(null, 20);
+        List<long[]> packets = new java.util.ArrayList<>();
+        long gt = 0;
+        for (double wall = 0; wall < until; ) {
+            wall += 1000.0 / tps;
+            if (wall >= freezeFrom && wall < freezeTo) continue;
+            if (++gt % 20 != 0) continue;
+            long send = Math.round(wall);
+            long arrive = send >= stallFrom && send < stallTo ? stallTo + 40 : send + 40;
+            packets.add(new long[]{(arrive + 49) / 50 * 50, gt});
+        }
+        packets.sort(java.util.Comparator.comparingLong(p -> p[0]));
+        double shown = 20;
+        for (long[] p : packets) if (p[0] <= until) shown = (double) record.invoke(null, 1_000_000 + p[0], p[1]);
+        return shown;
     }
 
     private static void check(boolean value, String message) {

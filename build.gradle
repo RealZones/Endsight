@@ -240,6 +240,13 @@ tasks.register('zealotTrackerChecks', JavaExec) {
 	mainClass = 'com.endsight.zealots.ZealotTrackerChecks'
 }
 
+tasks.register('bowShotsChecks', JavaExec) {
+	dependsOn 'testClasses', 'clientClasses'
+	classpath = sourceSets.test.runtimeClasspath
+	mainClass = 'com.endsight.zealots.BowShotsChecks'
+}
+tasks.named('check') { dependsOn 'bowShotsChecks' }
+
 tasks.register('storageOverviewChecks', JavaExec) {
 	dependsOn 'testClasses', 'clientClasses'
 	classpath = sourceSets.test.runtimeClasspath
@@ -540,14 +547,47 @@ tasks.register('goopBaitReminderChecks', JavaExec) {
     mainClass = 'com.endsight.qol.GoopBaitReminderChecks'
 }
 tasks.named('check') { dependsOn 'goopBaitReminderChecks' }
+
+tasks.register('dropAlertsChecks', JavaExec) {
+    dependsOn 'testClasses', 'clientClasses'
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'com.endsight.qol.DropAlertsChecks'
+}
+tasks.named('check') { dependsOn 'dropAlertsChecks' }
+
+tasks.register('auctionTotalChecks', JavaExec) {
+    dependsOn 'testClasses', 'clientClasses'
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'com.endsight.qol.AuctionTotalChecks'
+}
+tasks.named('check') { dependsOn 'auctionTotalChecks' }
+tasks.register('doorHighlightChecks', JavaExec) {
+    dependsOn 'testClasses', 'clientClasses'
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'com.endsight.dungeon.DoorHighlightChecks'
+}
+tasks.named('check') { dependsOn 'doorHighlightChecks' }
+tasks.register('dungeonQolChecks', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'com.endsight.dungeon.DungeonQolChecks'
+}
+tasks.named('check') { dependsOn 'dungeonQolChecks' }
+tasks.register('lividChecks', JavaExec) {
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'com.endsight.dungeon.LividChecks'
+}
+tasks.named('check') { dependsOn 'lividChecks' }
 // Native screenshots and interaction checks live in a separate test mod.
-if (providers.gradleProperty('profileVisualTest').isPresent() || providers.gradleProperty('cacheVisualTest').isPresent()
-        || providers.gradleProperty('mapVisualTest').isPresent() || providers.gradleProperty('keyVisualTest').isPresent()
+if (providers.gradleProperty('scytheVisualTest').isPresent() || providers.gradleProperty('auctionVisualTest').isPresent() || providers.gradleProperty('dropAlertsVisualTest').isPresent() || providers.gradleProperty('profileVisualTest').isPresent() || providers.gradleProperty('cacheVisualTest').isPresent()
+        || providers.gradleProperty('mapVisualTest').isPresent() || providers.gradleProperty('keyVisualTest').isPresent() || providers.gradleProperty('doorVisualTest').isPresent()
         || providers.gradleProperty('commandVisualTest').isPresent() || providers.gradleProperty('performanceVisualTest').isPresent()
         || providers.gradleProperty('dragonHitboxesVisualTest').isPresent() || providers.gradleProperty('rarityVisualTest').isPresent()
         || providers.gradleProperty('menuVisualTest').isPresent() || providers.gradleProperty('goopVisualTest').isPresent()
         || providers.gradleProperty('storageVisualTest').isPresent() || providers.gradleProperty('puzzleVisualTest').isPresent()
-        || providers.gradleProperty('recipesVisualTest').isPresent() || providers.gradleProperty('cameraVisualTest').isPresent() || providers.gradleProperty('roomGlowVisualTest').isPresent()) {
+        || providers.gradleProperty('recipesVisualTest').isPresent() || providers.gradleProperty('cameraVisualTest').isPresent() || providers.gradleProperty('roomGlowVisualTest').isPresent()
+        || providers.gradleProperty('hudVisualTest').isPresent() || providers.gradleProperty('customizeVisualTest').isPresent()) {
     fabricApi.configureTests {
         createSourceSet = true
         modId = 'endsight-profile-tests'
@@ -558,7 +598,10 @@ if (providers.gradleProperty('profileVisualTest').isPresent() || providers.gradl
     sourceSets.gametest.compileClasspath += sourceSets.client.output + sourceSets.client.compileClasspath
     sourceSets.gametest.runtimeClasspath += sourceSets.client.runtimeClasspath
     // One suite per run: each opens its own world and screenshots, and the others are slow.
-    def only = providers.gradleProperty('storageVisualTest').isPresent() ? '"com.endsight.storage.LiveStorageVisualTest"'
+    def only = providers.gradleProperty('scytheVisualTest').isPresent() ? '"com.endsight.visual.ScytheTargetVisualTest"'
+            : providers.gradleProperty('auctionVisualTest').isPresent() ? '"com.endsight.qol.AuctionTotalVisualTest"'
+            : providers.gradleProperty('dropAlertsVisualTest').isPresent() ? '"com.endsight.qol.DropAlertsVisualTest"'
+            : providers.gradleProperty('storageVisualTest').isPresent() ? '"com.endsight.storage.LiveStorageVisualTest"'
             : providers.gradleProperty('goopVisualTest').isPresent() ? '"com.endsight.goop.GoopVisualTest"'
             : providers.gradleProperty('menuVisualTest').isPresent() ? '"com.endsight.ui.MenuVisualTest"'
             : providers.gradleProperty('rarityVisualTest').isPresent() ? '"com.endsight.visual.RarityOutlineVisualTest"'
@@ -568,10 +611,13 @@ if (providers.gradleProperty('profileVisualTest').isPresent() || providers.gradl
             : providers.gradleProperty('cacheVisualTest').isPresent() ? '"com.endsight.storage.CacheVisualTest"'
             : providers.gradleProperty('mapVisualTest').isPresent() ? '"com.endsight.dungeon.DungeonMapVisualTest"'
             : providers.gradleProperty('keyVisualTest').isPresent() ? '"com.endsight.dungeon.KeyAlertVisualTest"'
+            : providers.gradleProperty('doorVisualTest').isPresent() ? '"com.endsight.dungeon.DoorHighlightVisualTest"'
             : providers.gradleProperty('puzzleVisualTest').isPresent() ? '"com.endsight.dungeon.PuzzleVisualTest"'
             : providers.gradleProperty('recipesVisualTest').isPresent() ? '"com.endsight.storage.RecipesVisualTest"'
             : providers.gradleProperty('cameraVisualTest').isPresent() ? '"com.endsight.visual.CameraVisualTest", "com.endsight.visual.HeldItemVisualTest"'
             : providers.gradleProperty('roomGlowVisualTest').isPresent() ? '"com.endsight.dungeon.RoomGlowVisualTest"'
+            : providers.gradleProperty('hudVisualTest').isPresent() ? '"com.endsight.hud.HudVisualTest"'
+            : providers.gradleProperty('customizeVisualTest').isPresent() ? '"com.endsight.custom.CustomizeVisualTest"'
             : '"com.endsight.profile.ProfileVisualTest"'
     tasks.named('processGametestResources') {
         inputs.property('only', only)
@@ -579,12 +625,20 @@ if (providers.gradleProperty('profileVisualTest').isPresent() || providers.gradl
             filter { line -> line.replace('"com.endsight.profile.ProfileVisualTest", "com.endsight.storage.CacheVisualTest", "com.endsight.dungeon.DungeonMapVisualTest", "com.endsight.dungeon.KeyAlertVisualTest", "com.endsight.ui.CommandBindsVisualTest"', only) }
         }
     }
-    if (providers.gradleProperty('commandVisualTest').isPresent() || providers.gradleProperty('performanceVisualTest').isPresent()
+    if (providers.gradleProperty('scytheVisualTest').isPresent() || providers.gradleProperty('auctionVisualTest').isPresent() || providers.gradleProperty('mapVisualTest').isPresent() || providers.gradleProperty('doorVisualTest').isPresent() || providers.gradleProperty('dropAlertsVisualTest').isPresent() || providers.gradleProperty('commandVisualTest').isPresent() || providers.gradleProperty('performanceVisualTest').isPresent()
             || providers.gradleProperty('dragonHitboxesVisualTest').isPresent() || providers.gradleProperty('rarityVisualTest').isPresent()
             || providers.gradleProperty('menuVisualTest').isPresent() || providers.gradleProperty('goopVisualTest').isPresent()
             || providers.gradleProperty('storageVisualTest').isPresent() || providers.gradleProperty('puzzleVisualTest').isPresent()
-            || providers.gradleProperty('recipesVisualTest').isPresent() || providers.gradleProperty('cameraVisualTest').isPresent() || providers.gradleProperty('roomGlowVisualTest').isPresent()) {
-        def testDirectory = providers.gradleProperty('storageVisualTest').isPresent() ? 'run/storage-live-test'
+            || providers.gradleProperty('recipesVisualTest').isPresent() || providers.gradleProperty('cameraVisualTest').isPresent() || providers.gradleProperty('roomGlowVisualTest').isPresent()
+            || providers.gradleProperty('hudVisualTest').isPresent() || providers.gradleProperty('customizeVisualTest').isPresent()) {
+        def testDirectory = providers.gradleProperty('scytheVisualTest').isPresent() ? 'run/scythe-target-test'
+                : providers.gradleProperty('auctionVisualTest').isPresent() ? 'run/auction-test'
+                : providers.gradleProperty('hudVisualTest').isPresent() ? 'run/hud-test'
+                : providers.gradleProperty('customizeVisualTest').isPresent() ? 'run/customize-test'
+                : providers.gradleProperty('mapVisualTest').isPresent() ? 'run/dungeon-map-test'
+                : providers.gradleProperty('doorVisualTest').isPresent() ? 'run/door-highlight-test'
+                : providers.gradleProperty('dropAlertsVisualTest').isPresent() ? 'run/drop-alerts-test'
+                : providers.gradleProperty('storageVisualTest').isPresent() ? 'run/storage-live-test'
                 : providers.gradleProperty('recipesVisualTest').isPresent() ? 'run/recipes-test'
                 : providers.gradleProperty('cameraVisualTest').isPresent() ? 'run/camera-test'
                 : providers.gradleProperty('roomGlowVisualTest').isPresent() ? 'run/room-glow-test'

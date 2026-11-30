@@ -10,11 +10,13 @@ public final class ProfileViewData {
     public record Group(String name,JsonObject values) { }
     private record Filtered(String query,boolean rarity,List<ProfileData.Item> values) { }
     public final ProfileData data;
-    public final JsonObject catalog,collections=new JsonObject(),bestiary=new JsonObject(),meters=new JsonObject(),unknownNodes=new JsonObject(),dungeonSummary=new JsonObject();
+    public final JsonObject catalog,collections=new JsonObject(),bestiary=new JsonObject(),meters=new JsonObject(),unknownNodes=new JsonObject(),floorCompletions=new JsonObject();
     // The profile counts these two like collections, but the game has no collection for
     // either (Fear, 2026-10-31), so /pv would show progress toward nothing.
     private static final Set<String> NOT_COLLECTIONS=Set.of("summoning_eye","null_ovoid");
     public final long dragons;
+    public final List<ProfileDungeons.Progress> dungeonLevels;
+    private final List<Group> bestiaryGroups;
     private final Map<String,List<ProfileData.Container>> pages=new HashMap<>(),usedPages=new HashMap<>();
     private final Map<String,List<ProfileData.Item>> contents=new HashMap<>();
     private final Map<JsonObject,List<Metric>> metrics=new IdentityHashMap<>();
@@ -39,13 +41,24 @@ public final class ProfileViewData {
             if(entry.getKey().endsWith("_DRAGON")) killed+=(long)count;
         }
         dragons=killed;
+        dungeonLevels=ProfileDungeons.levels(data,catalog);
+        bestiaryGroups=ProfileBestiary.groups(bestiary);
+        for(Group group:bestiaryGroups) metrics.put(group.values(),ProfileBestiary.metrics(group.name(),group.values()));
         object(data.profile,"rng_meters").entrySet().forEach(e -> { if(e.getValue().isJsonObject()) meters.addProperty(e.getKey(),number(e.getValue().getAsJsonObject(),"kills",0)); });
         Set<String> mapped=new HashSet<>();ProfileMining.NODES.forEach(n -> mapped.add(n.id()));
         object(object(data.profile,"hotd"),"nodes").entrySet().forEach(e -> { if(!mapped.contains(e.getKey())) unknownNodes.add(e.getKey(),e.getValue()); });
         JsonObject dungeon=object(data.profile,"dungeons");
-        for(String key:List.of("secrets","zombie_kills","skeletor_kills")) if(dungeon.has(key)) dungeonSummary.add(key,dungeon.get(key));
+        // Dragsim has two floors, but the profile files their completions under the Hypixel
+        // floor whose boss each one borrows: F1 is saved as F7 and F2 as F5. Renamed here so
+        // the page shows the floor the player actually ran.
+        for(var entry:object(dungeon,"completions").entrySet()) {
+            String key=entry.getKey();
+            String floor=switch(key.toLowerCase(Locale.ROOT)) { case "f7" -> "F1"; case "f5" -> "F2"; default -> key; };
+            floorCompletions.add(floor,entry.getValue());
+        }
     }
     public List<ProfileData.Container> pages(String type) { return pages.getOrDefault(type,List.of()); }
+    public List<Group> bestiaryGroups() { return bestiaryGroups; }
     public List<ProfileData.Container> usedPages(String type) { return usedPages.getOrDefault(type,List.of()); }
     public Level skillLevel(String skill) { return levels.computeIfAbsent(skill,key -> data.skillLevel(key,catalog)); }
     public List<ProfileData.Item> search(String type,String query) { return filter(contents.getOrDefault(type,List.of()),query,true); }

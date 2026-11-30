@@ -66,7 +66,7 @@ public final class RarityOutline {
     }
 
     private static void behind(GuiGraphicsExtractor g, int x, int y, ItemStack stack) {
-        if (!enabled || stack.isEmpty()) return;
+        if (!enabled || !com.endsight.Servers.active() || stack.isEmpty()) return;
         int colour = Rarity.of(stack);
         if (colour == 0) return;
         int c = Draw.alpha(colour | 0xFF000000, (float) opacity);

@@ -115,7 +115,7 @@ public final class LootFilter {
     public static void init() {
         ClientReceiveMessageEvents.ALLOW_GAME.register((message, overlay) -> {
             // A dragon's detailed block has a bare loot number too; LootRoll judges it with the rest.
-            if (!on() || overlay || sending || LootRoll.busy()) return true;
+            if (!on() || overlay || sending || LootRoll.busy() || !com.endsight.Servers.active()) return true;
             String line = Zealots.strip(message.getString());
             DebugMessage.Read own = DebugMessage.read(line);
             if (own != null) return own.complete() ? shows(own.roll(), own.result()) : hold(message, own);

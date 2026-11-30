@@ -49,7 +49,7 @@ public final class DiscordPresence {
     }
 
     private static void tick(Minecraft mc) {
-        if (!enabled || mc.player == null || mc.level == null) {
+        if (!enabled || !com.endsight.Servers.active() || mc.player == null || mc.level == null) {
             desired = null;
             sessionStarted = 0;
             return;

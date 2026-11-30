@@ -38,7 +38,7 @@ public final class ArmorGuard {
     public static void init() {
         UseItemCallback.EVENT.register((player, level, hand) -> {
             // Client only: in singleplayer the built-in server raises this too.
-            if (!enabled || !level.isClientSide() || player.isShiftKeyDown()) return InteractionResult.PASS;
+            if (!enabled || !com.endsight.Servers.active() || !level.isClientSide() || player.isShiftKeyDown()) return InteractionResult.PASS;
             Equippable wear = player.getItemInHand(hand).get(DataComponents.EQUIPPABLE);
             if (wear == null || !wear.swappable() || !wear.slot().isArmor()) return InteractionResult.PASS;
             // FAIL, not PASS: FAIL is what stops the request being sent at all.

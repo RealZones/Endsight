@@ -1,7 +1,8 @@
 package com.endsight.storage;
 
+import com.endsight.hud.HudCard;
 import com.endsight.hud.HudLayout;
-import com.endsight.hud.Readout;
+import com.endsight.hud.TrackerHud;
 import com.endsight.ui.Draw;
 import com.endsight.ui.Module;
 import com.endsight.ui.Setting;
@@ -761,45 +762,71 @@ public final class ForgeRecipes {
 
     private static void draw(GuiGraphicsExtractor g) {
         Minecraft mc = Minecraft.getInstance();
-        if (!enabled || !timer || mc.player == null || mc.options.hideGui || rows(false).isEmpty()) return;
+        // rows(false) is empty exactly when no slot is known; asking that directly skips
+        // building and sorting every row just to test for emptiness.
+        if (!enabled || !timer || mc.player == null || mc.options.hideGui || (SLOTS.isEmpty() && ACTIVE.isEmpty())) return;
         HudLayout.draw(TIMER_ID, g, mc.font, false);
     }
 
-    private static int[] drawTimer(GuiGraphicsExtractor g, Font font, int x, int y, boolean sample) {
-        List<Row> raw = sample ? sampleRows() : rows(true);
-        List<Row> rows = displayRows(raw);
-        List<Row> status = new ArrayList<>(sample ? List.of(new Row(-1, "Active", "2/3", false)) : statusRows());
-        String count = slotCount(sample, raw);
-        int w = Readout.width(font, "FORGE", count);
-        for (Row row : status) w = Math.max(w, Readout.width(font, row.name(), row.value()));
-        for (Row row : rows) w = Math.max(w, Readout.width(font, shortName(row.name()), row.value()));
-        w = Math.min(TIMER_MAX_W, w);
-        int h = Readout.ROW_H + 3 + Math.max(1, status.size() + rows.size()) * (Readout.ROW_H + 2);
-        if (g == null) return new int[]{w, h};
+    /*
+     * The card's rows, kept until something on it can read differently. HudLayout asks
+     * for the card twice a frame (once to measure, once to draw), and each ask sorted
+     * the slots, formatted every timer and fitted every name - the profile had the
+     * Forge HUD as the second-heaviest readout, for text that changes once a second.
+     * The key is everything the rows are made of: the slots and what is in them, the
+     * colours, and the moment the next countdown ticks over or turns Ready.
+     */
+    private static List<HudCard.Row> cachedOut;
+    private static String cachedCount;
+    private static int cachedKey;
+    private static long cachedUntil;
 
-        Readout.tick(g, x, y, w, Theme.accent());
-        Draw.text(g, font, "FORGE", Readout.left(x), y, Theme.muted());
-        Draw.textRight(g, font, count, Readout.right(x, w), y, Theme.text());
-        int ry = y + Readout.ROW_H + 3;
-        for (Row row : status) {
-            Draw.text(g, font, row.name(), Readout.left(x), ry, row.hot() ? Theme.accent() : Theme.dim());
-            Draw.textRight(g, font, row.value(), Readout.right(x, w), ry,
-                    row.hot() ? Theme.accent() : Theme.text());
-            ry += Readout.ROW_H + 2;
-        }
-        if (rows.isEmpty() && status.isEmpty()) {
-            Draw.text(g, font, "No active slots", Readout.left(x), ry, Theme.dim());
-        } else {
-            for (Row row : rows) {
-                int labelWidth = Readout.right(x, w) - Readout.left(x) - font.width(row.value()) - 12;
-                Draw.text(g, font, Draw.fit(font, shortName(row.name()), Math.max(24, labelWidth)), Readout.left(x), ry,
-                        row.hot() ? Theme.accent() : Theme.dim());
-                Draw.textRight(g, font, row.value(), Readout.right(x, w), ry,
-                        row.hot() ? Theme.accent() : Theme.text());
-                ry += Readout.ROW_H + 2;
+    private static int[] drawTimer(GuiGraphicsExtractor g, Font font, int x, int y, boolean sample) {
+        if (!sample) {
+            long now = System.currentTimeMillis();
+            int key = ((SLOTS.hashCode() * 31 + ACTIVE.hashCode()) * 31 + Theme.text()) * 31 + Theme.pos();
+            if (cachedOut == null || key != cachedKey || now >= cachedUntil) {
+                List<Row> raw = rows(true);
+                cachedOut = timerRows(font, raw, statusRows());
+                cachedCount = slotCount(false, raw);
+                cachedKey = key;
+                cachedUntil = nextTick(now);
             }
+            return TrackerHud.draw(g, font, x, y, "Forge", cachedCount, Theme.muted(), cachedOut, -1);
         }
-        return new int[]{w, h};
+        List<Row> raw = sampleRows();
+        return TrackerHud.draw(g, font, x, y, "Forge", slotCount(true, raw), Theme.muted(),
+                timerRows(font, raw, List.of(new Row(-1, "Active", "2/3", false))), -1);
+    }
+
+    /** When the soonest countdown on the card shows a different number, or turns Ready. */
+    private static long nextTick(long now) {
+        long next = Long.MAX_VALUE;
+        for (Active a : ACTIVE.values()) {
+            if (a.claimable() || a.until() <= now) continue;
+            // time() rounds up to the second, so the text changes as the remainder
+            // drops to the next whole second below it.
+            long shown = (a.until() - now + 999) / 1000;
+            next = Math.min(next, a.until() - (shown - 1) * 1000);
+        }
+        return next;
+    }
+
+    private static List<HudCard.Row> timerRows(Font font, List<Row> raw, List<Row> status) {
+        List<Row> rows = displayRows(raw);
+        // The shared tracker look, so Forge reads like the readouts around it. It had its
+        // own: grey capitals, an accent tick that sat at the far end like a stray cursor
+        // when the timer was on the right, and ready slots in the accent, which on the HUD
+        // now only names a readout. Ready is a good state, so it is green like the others.
+        List<HudCard.Row> out = new ArrayList<>();
+        for (Row row : status) out.add(new HudCard.Row(row.name(), row.value(), row.hot() ? Theme.pos() : Theme.text()));
+        for (Row row : rows) {
+            int room = TIMER_MAX_W - TrackerHud.PAD * 2 - 12 - font.width(row.value());
+            out.add(new HudCard.Row(Draw.fit(font, shortName(row.name()), Math.max(24, room)), row.value(),
+                    row.hot() ? Theme.pos() : Theme.text()));
+        }
+        if (out.isEmpty()) out.add(new HudCard.Row("No active slots", ""));
+        return out;
     }
 
     /**

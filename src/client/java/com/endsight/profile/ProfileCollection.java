@@ -10,8 +10,19 @@ public final class ProfileCollection {
     public final JsonObject catalog;
     public final List<ProfileData.Item> accessories, missingAccessories, pets, missingPets;
     private static final List<String> TIERS=List.of("COMMON","UNCOMMON","RARE","EPIC","LEGENDARY","MYTHIC","DIVINE","SPECIAL","VERY_SPECIAL");
-    // The public catalog also lists beta items that cannot yet be obtained.
-    private static final Set<String> UNRELEASED_ACCESSORIES=Set.of("auto_recombobulator","scarf_thesis");
+    // The public catalog lists accessories nobody can get yet, and suggesting them makes every
+    // profile look incomplete. Only Floors 1 and 2 are out (2026-11-26), so this is the Floor 3-5
+    // chest drops and what is crafted from them, plus retired ones. Checked against the 232
+    // saved top profiles: nobody but a staff test account owns any of them. The wiki's own
+    // status lags (it still marks Floor 2 drops unreleased), so it is not read here.
+    // Auto Recombobulator used to be listed but is out now; 59 of those players own one.
+    private static final Set<String> UNRELEASED_ACCESSORIES=Set.of(
+            "blood_lust_talisman","blood_lust_artifact",        // Floor 3
+            "boneguard_emblem","boneguard_crest","colossus_sigil", // Floor 4
+            "heart_of_the_abyss","starward_signet",             // Floor 5
+            "treasure_talisman","treasure_ring","treasure_artifact", // Floor 4+ secrets
+            "scarf_thesis","scarf_grimoire",                    // Scarf tiers past Floor 2's Studies
+            "dragon_slayer_talisman");                          // retired
     private static final Set<String> UNRELEASED_PETS=Set.of("blaze","blue_whale");
     // Players own Phoenixes (Secrets__, Legendary) but the public catalog does not list the
     // pet or its head texture yet, so it is added here with a vanilla icon standing in.
@@ -74,7 +85,9 @@ public final class ProfileCollection {
         missingPets=absent.stream().sorted(byName).toList();
     }
     private static boolean accessory(JsonObject definition) {
-        return Set.of("ACCESSORY","TALISMAN","RING","ARTIFACT","RELIC").contains(text(definition,"category",""));
+        // CLOAK: the Syndicate Coat is catalogued as a cloak but lives in the accessory bag
+        // (10 of 252 saved profiles keep it there), so it is an MP target like any talisman.
+        return Set.of("ACCESSORY","TALISMAN","RING","ARTIFACT","RELIC","CLOAK").contains(text(definition,"category",""));
     }
     private static String family(String id,JsonObject definition) { return text(definition,"accessory_family",id); }
     private static ProfileData.Item suggestion(String section,String id,JsonObject definition,int slot) {

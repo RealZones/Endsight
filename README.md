@@ -106,6 +106,7 @@ Click a section to open it.
 - **Dragon tools:** dragon timer, dragon hitboxes and protection for placed eyes.
 - **Boss indicators:** Golem stage, kills to its spawn, and beams over the Protector and Warden.
 - **Goop boss:** countdowns to its next form, plus your fights, loot and profit an hour.
+- **Goop Farming:** Watcher and Defender kill rates, Goop drops and profit an hour in the Rift.
 - **Cache Tracker:** Crypt Caches opened, every reward, and what each one made you.
 - **End nodes:** an outline on confirmed shiny End nodes.
 - **Golden Dragon math:** answers its sum for you.
@@ -118,8 +119,12 @@ Click a section to open it.
 
 - **Dungeon Map:** a live map of the rooms.
 - **Key alerts:** tells you when a key drops.
-- **Room puzzles:** Three Weirdos, Tic Tac Toe, Quiz, Higher or Lower and Ice Path.
-- **Blood Room:** a timer on screen.
+- **Door Highlight:** locked Wither and Blood doors boxed through walls, with an optional tracer to the nearest.
+- **Room puzzles:** Three Weirdos, Tic Tac Toe, Quiz and Ice Path.
+- **Blood Room:** Watcher intro timer and approximate landing markers for observed skull flights.
+- **Livid Highlight:** clone-colored box and tracer for the Livid matching the arena ceiling.
+- **Dungeon Session:** completed runs, total time spent in runs and average time for the current floor this session.
+- **Essence Shop:** remaining essence to max the shop, with per-perk costs in tooltips.
 - **Terminal Solvers:** compact menu hints and Simon Says guidance.
 
 </details>
@@ -147,6 +152,8 @@ Click a section to open it.
 - **Rarity Outlines:** rarity colour around every item, in menus and on the hotbar.
 - **Glass Inventory:** see-through menus with an opacity control.
 - **Item protection:** slot locking, and no armor swaps by accident.
+- **Auction Total:** what your auctions make if they all sell.
+- **Item Customizer:** `/customize` restyles your items, armor and blocks with skins, dyes and colours. Only you see it.
 
 </details>
 
@@ -156,9 +163,8 @@ Click a section to open it.
 
 - **Loot rolls:** your `/debug` rolls, compact, with close calls and real drops kept.
 - **Ability Spam:** one cooldown line with a count, or none.
-- **Goop cleanup:** hides Goop boss chat.
+- **Goop and Voidgloom cleanup:** hides Goop boss chat and the Voidgloom fight's narration.
 - **Copy Chat:** right click a line to copy it.
-- **Global chat on join:** a lobby switch no longer leaves you in instance chat.
 
 </details>
 
@@ -166,10 +172,12 @@ Click a section to open it.
 <summary><b>General</b></summary>
 <br>
 
-- **Alerts:** bosses, fireballs, full inventory, stash, Goop Bait and drops you care about.
+- **Alerts:** bosses, fireballs, full inventory, stash and Goop Bait.
+- **Drop Alerts:** sound and flash for drops worth it to you, with value and tier filters.
 - **Player HUD:** armor, pet, ability cooldowns, and FPS, ping and TPS.
 - **Perspective Mode:** third person where the mouse moves the camera, not you.
-- **World:** Fullbright and an explosion cloud hider.
+- **World:** Fullbright, No Fog and an explosion cloud hider.
+- **No Item Reset:** your held item stays still when its lore updates, like a drill while mining.
 - **Damage Numbers:** shorten them, keep crits only, or hide them.
 - **Auto Clicker:** hold left click to repeat attacks at a varying rate.
 - **Etherwarp Outline:** boxes the block you will land on.
@@ -213,6 +221,14 @@ Click a section to open it.
     </td>
   </tr>
 </table>
+
+<br>
+
+## Credits
+
+- Furfsim colour skins: art adapted from [FurfSky Reborn](https://furfsky.net).
+- Skyblock dyes and animated heads: [meowdding](https://github.com/meowdding/meowdding-repo), MIT License.
+- Skyblock item skins: [NotEnoughUpdates repo](https://github.com/NotEnoughUpdates/NotEnoughUpdates-REPO), MIT License.
 
 <br>
 

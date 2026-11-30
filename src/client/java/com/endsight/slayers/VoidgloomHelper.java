@@ -65,8 +65,16 @@ public final class VoidgloomHelper {
 
     private static boolean onScreen = true;
     private static boolean highlight = true;
+    private static boolean bossTracer = true;
     private static boolean heads = true;
     private static boolean beams = true;
+    /**
+     * The BEAMS popup, apart from the beam highlight. It used to ride on "Beams alert", so
+     * the only way to lose the mid-screen title was to lose the highlighted beams with it.
+     */
+    private static boolean beamsPopup = true;
+    /** Dragsim's own mid-screen titles during your fight: the anchor and dagger calls. */
+    private static boolean hideServerTitles;
     private static boolean themeBeams = true;
     private static int beamColor = 0xFFFF26CB;
     private static double beamWidth = 4.5;
@@ -116,8 +124,11 @@ public final class VoidgloomHelper {
                                 () -> radiationTimer, v -> radiationTimer = v),
                         new Setting.Section("Highlights"),
                         new Setting.Toggle("Highlight boss",
-                                "Box and line to your boss.",
+                                "Box around your boss.",
                                 () -> highlight, v -> highlight = v),
+                        new Setting.Toggle("Boss tracer",
+                                "Line to your boss.",
+                                () -> bossTracer, v -> bossTracer = v),
                         new Setting.Toggle("Highlight glyph",
                                 "Box and line to the Yang Glyph.",
                                 () -> glyph, v -> glyph = v),
@@ -125,9 +136,16 @@ public final class VoidgloomHelper {
                                 "Box and line to each Nukekubi head.",
                                 () -> heads, v -> heads = v),
                         new Setting.Section("Radiation beams"),
-                        new Setting.Toggle("Beams alert",
-                                "Highlight radiation beams and alert when they start.",
+                        new Setting.Toggle("Highlight beams",
+                                "Colour the radiation beams.",
                                 () -> beams, v -> beams = v),
+                        new Setting.Toggle("Beams popup",
+                                "Big BEAMS text when they start.",
+                                () -> beamsPopup, v -> beamsPopup = v),
+                        new Setting.Section("Server popups"),
+                        new Setting.Toggle("Hide phase titles",
+                                "Hide the server's mid-screen titles, like anchor and dagger, while your boss is up.",
+                                () -> hideServerTitles, v -> hideServerTitles = v),
                         new Setting.Toggle("Use theme color",
                                 "Match the beams to your Endsight accent.",
                                 () -> themeBeams, v -> themeBeams = v),
@@ -138,6 +156,15 @@ public final class VoidgloomHelper {
                                 2, 8, 0.5, () -> beamWidth,
                                 v -> beamWidth = Double.isFinite(v) ? Mth.clamp(v, 2, 8) : 4.5, "px")),
                         Summons.settings().stream()).toList());
+    }
+
+    /**
+     * Whether a server title should be dropped. Only while your own boss is up, so titles
+     * the rest of the game sends - a Special Zealot, a dragon - still show. Independent of
+     * the helper's main switch: someone who never turned the helper on still wants this.
+     */
+    public static boolean hidesServerTitle() {
+        return hideServerTitles && com.endsight.Servers.active() && Slayer.bossUp() && Slayer.voidgloomQuestActive();
     }
 
     /** Whether the helper is switched on: its Summons section rides on the same switch. */
@@ -154,13 +181,13 @@ public final class VoidgloomHelper {
         LevelRenderEvents.BEFORE_GIZMOS.register(ctx -> gizmos());
         ClientTickEvents.END_CLIENT_TICK.register(VoidgloomHelper::tick);
         ClientReceiveMessageEvents.GAME.register((message, overlay) -> {
-            if (overlay || !enabled) return;
+            if (overlay || !enabled || !com.endsight.Servers.active()) return;
             if (!BEAMS.matcher(message.getString()).find()) return;
             if (Slayer.bossUp()) {
                 radiationStarted = System.nanoTime();
                 radiationVehicleSeen = false;
             }
-            if (!beams) return;
+            if (!beamsPopup) return;
             Alert.show("BEAMS", "stay within 15 blocks", beamTint(), 1.15f, Alerts.seconds());
             Minecraft mc = Minecraft.getInstance();
             if (Alerts.sound() && mc.player != null) {
@@ -369,13 +396,6 @@ public final class VoidgloomHelper {
 
     // ── in the world ──────────────────────────────────────────────────────────
 
-    /** Where a tracer starts: a little ahead of and below the eye, so it reads as rising from the bottom of the screen. */
-    private static Vec3 tracerFrom(Minecraft mc) {
-        var cam = mc.gameRenderer.getMainCamera();
-        var f = cam.forwardVector();
-        return cam.position().add(f.x() * 0.8, f.y() * 0.8 - 0.45, f.z() * 0.8);
-    }
-
     private static void mark(Minecraft mc, AABB box, float width) {
         mark(mc, box, width, 0x28);
     }
@@ -383,8 +403,14 @@ public final class VoidgloomHelper {
     private static void mark(Minecraft mc, AABB box, float width, int fillAlpha) {
         int c = Theme.accent() | 0xFF000000;
         Gizmos.cuboid(box, GizmoStyle.strokeAndFill(c, width, (c & 0x00FFFFFF) | (fillAlpha << 24))).setAlwaysOnTop();
+        line(mc, box);
+    }
+
+    /** A tracer from the crosshair to the foot of the box. */
+    private static void line(Minecraft mc, AABB box) {
+        int c = Theme.accent() | 0xFF000000;
         Vec3 foot = new Vec3((box.minX + box.maxX) / 2, box.minY, (box.minZ + box.maxZ) / 2);
-        Gizmos.line(tracerFrom(mc), foot, c, 1.5f).setAlwaysOnTop();
+        Gizmos.line(com.endsight.visual.Tracer.from(mc), foot, c, 1.5f).setAlwaysOnTop();
     }
 
     /** A Nukekubi head: named for one, or an armour stand wearing a player head during your fight. */
@@ -412,9 +438,14 @@ public final class VoidgloomHelper {
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null || mc.level == null || mc.options.hideGui) return;
 
-        if (highlight && bossEntity != null && !bossEntity.isRemoved()
+        // Box and line are separate toggles for the boss only: the line is what finds it in
+        // a crowd, the box is what you aim at, and Fear wanted the line on its own switch.
+        if ((highlight || bossTracer) && bossEntity != null && !bossEntity.isRemoved()
                 && System.currentTimeMillis() - bossSeen < 2000) {
-            mark(mc, bossEntity.getBoundingBox(), 2f);
+            AABB box = bossEntity.getBoundingBox();
+            int c = Theme.accent() | 0xFF000000;
+            if (highlight) Gizmos.cuboid(box, GizmoStyle.strokeAndFill(c, 2f, (c & 0x00FFFFFF) | (0x28 << 24))).setAlwaysOnTop();
+            if (bossTracer) line(mc, box);
         }
 
         drawBeams(mc);

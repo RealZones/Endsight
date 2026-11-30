@@ -20,6 +20,25 @@ public final class MenuVisualTest implements FabricClientGameTest {
                 mc.options.renderDistance().set(2);
                 mc.resizeGui();
             });
+            if (System.getenv("ENDSIGHT_PRICES_SHOTS") != null) {
+                pricesShots(context);
+                return;
+            }
+            if (System.getenv("ENDSIGHT_MARKET_PROBE") != null) {
+                // Network-dependent, so a probe to read by eye rather than a check that can fail CI.
+                context.runOnClient(mc -> com.endsight.qol.NpcPrices.priceInfo("Golden Eye", "Median"));
+                context.waitTicks(300);
+                context.runOnClient(mc -> {
+                    for (String item : new String[]{"Golden Eye", "Rift Pass", "Summoning Eye", "Warden Catalyst", "Goop", "Crypt Cache"})
+                        for (String mode : com.endsight.qol.NpcPrices.MARKET_MODES)
+                            System.out.println("MARKET " + item + " / " + mode + " = " + com.endsight.qol.NpcPrices.priceInfo(item, mode));
+                });
+                return;
+            }
+            if (System.getenv("ENDSIGHT_DROPDOWN_SHOTS") != null) {
+                dropdownShots(context);
+                return;
+            }
             for (String page : new String[]{"slayer tracking", "countdowns", "boss indicators"}) {
                 context.runOnClient(mc -> mc.setScreen(new EndsightScreen("Endsight", EndsightClient.registry())));
                 context.waitTicks(2);
@@ -141,5 +160,170 @@ public final class MenuVisualTest implements FabricClientGameTest {
         var f = EndsightScreen.class.getDeclaredField(field);
         f.setAccessible(true);
         f.set(null, value);
+    }
+
+    /** The Prices choice in both menu styles, and the zealot card priced each way. Needs the network. */
+    private static void pricesShots(ClientGameTestContext context) {
+        context.getInput().resizeWindow(WINDOWS[0][0], WINDOWS[0][1]);
+        context.runOnClient(mc -> {
+            mc.options.guiScale().set(WINDOWS[0][2]);
+            mc.resizeGui();
+            com.endsight.qol.NpcPrices.priceInfo("Golden Eye", "Median");   // starts the market reads
+            long now = System.currentTimeMillis();
+            try {
+                Class<?> z = com.endsight.zealots.ZealotTracker.class;
+                setStatic(z, "kills", 2657);
+                setStatic(z, "sinceSpecial", 133);
+                setStatic(z, "golden", 5);
+                setStatic(z, "riftPasses", 2);
+                setStatic(z, "eyes", 155);
+                setStatic(z, "catalysts", 1);
+                setStatic(z, "sessionStart", now - 1_978_000L);
+                setStatic(z, "lastActivity", now);
+            } catch (ReflectiveOperationException e) { throw new AssertionError(e); }
+        });
+        context.waitTicks(300);
+        for (String mode : new String[]{"Median", "Instasell", "Off"}) {
+            context.runOnClient(mc -> {
+                mc.setScreen(null);
+                try { setStatic(com.endsight.zealots.ZealotTracker.class, "prices", mode); }
+                catch (ReflectiveOperationException e) { throw new AssertionError(e); }
+            });
+            context.waitTicks(4);
+            context.takeScreenshot("prices-hud-" + mode.toLowerCase());
+        }
+        context.runOnClient(mc -> {
+            try { setStatic(com.endsight.zealots.ZealotTracker.class, "prices", "Median"); }
+            catch (ReflectiveOperationException e) { throw new AssertionError(e); }
+            Theme.menuStyle("Pages");
+            new EndsightScreen("Endsight", EndsightClient.registry());   // the first one of a run restores its saved view
+            open(mc, "The End", "zealot.tracker");
+        });
+        context.waitTicks(12);
+        context.takeScreenshot("prices-pages");
+        context.runOnClient(mc -> {
+            Theme.menuStyle("Dropdown");
+            try {
+                @SuppressWarnings("unchecked")
+                java.util.Set<String> open = (java.util.Set<String>) field(DropdownScreen.class, "open").get(null);
+                open.clear();
+                open.add("zealot.tracker");
+                open.add("tracker.goopFarm");
+            } catch (ReflectiveOperationException e) { throw new AssertionError(e); }
+            mc.setScreen(new DropdownScreen(EndsightClient.registry()));
+        });
+        context.waitTicks(6);
+        context.takeScreenshot("prices-dropdown");
+        context.runOnClient(mc -> { Theme.menuStyle("Pages"); mc.setScreen(null); });
+    }
+
+    /** The dropdown menu and the Rift Goop card, at his real window. */
+    private static void dropdownShots(ClientGameTestContext context) {
+        context.getInput().resizeWindow(WINDOWS[0][0], WINDOWS[0][1]);
+        context.runOnClient(mc -> { mc.options.guiScale().set(WINDOWS[0][2]); mc.resizeGui(); });
+        context.waitTicks(4);
+        // His live HUD and its readouts, with sample numbers in the two cards being judged.
+        context.runOnClient(mc -> {
+            mc.setScreen(null);
+            long now = System.currentTimeMillis();
+            try {
+                setStatic(com.endsight.zealots.ZealotTracker.class, "kills", 412);
+                setStatic(com.endsight.zealots.ZealotTracker.class, "sinceSpecial", 187);
+                setStatic(com.endsight.zealots.ZealotTracker.class, "eyes", 6);
+                setStatic(com.endsight.zealots.ZealotTracker.class, "sessionStart", now - 754_000L);
+                setStatic(com.endsight.zealots.ZealotTracker.class, "lastActivity", now);
+                setStatic(com.endsight.zealots.GoopFarm.class, "watchers", 512);
+                setStatic(com.endsight.zealots.GoopFarm.class, "defenders", 455);
+                setStatic(com.endsight.zealots.GoopFarm.class, "goop", 3);
+                setStatic(com.endsight.zealots.GoopFarm.class, "sessionStart", now - 6_000_000L);
+                setStatic(com.endsight.zealots.GoopFarm.class, "lastActivity", now);
+            } catch (ReflectiveOperationException e) { throw new AssertionError(e); }
+        });
+        context.waitTicks(4);
+        context.takeScreenshot("dropdown-hud-goop");
+        context.runOnClient(mc -> {
+            try {
+                int[] rare = (int[]) field(com.endsight.zealots.GoopFarm.class, "rare").get(null);
+                rare[1] = 1;
+            } catch (ReflectiveOperationException e) { throw new AssertionError(e); }
+        });
+        context.waitTicks(4);
+        context.takeScreenshot("dropdown-hud-goop-raredrop");
+
+        context.runOnClient(mc -> {
+            Theme.menuStyle("Dropdown");
+            mc.setScreen(new DropdownScreen(EndsightClient.registry()));
+        });
+        context.waitTicks(6);
+        context.takeScreenshot("dropdown-menu");
+        // Right-click opens a module's settings under it.
+        context.runOnClient(mc -> {
+            try {
+                @SuppressWarnings("unchecked")
+                java.util.Set<String> open = (java.util.Set<String>) field(DropdownScreen.class, "open").get(null);
+                open.add("slayer.boss");
+                open.add("visual.noItemReset");
+            } catch (ReflectiveOperationException e) { throw new AssertionError(e); }
+        });
+        context.waitTicks(6);
+        context.takeScreenshot("dropdown-menu-open");
+        // A plain click on a header must not pin it: pinning shifted the other columns.
+        context.runOnClient(mc -> {
+            try {
+                var press = new net.minecraft.client.input.MouseButtonEvent(30, 34, new net.minecraft.client.input.MouseButtonInfo(0, 0));
+                mc.screen.mouseClicked(press, false);
+                mc.screen.mouseReleased(press);
+                @SuppressWarnings("unchecked")
+                java.util.Map<String, int[]> placed = (java.util.Map<String, int[]>) field(DropdownScreen.class, "placed").get(null);
+                if (!placed.isEmpty()) throw new AssertionError("a header click pinned a column: " + placed.keySet());
+                // A column left off screen (bigger window, old scroll) must come back in reach.
+                placed.put("Slayers", new int[]{5000, -900});
+                field(DropdownScreen.class, "scroll").set(mc.screen, 4000);
+            } catch (ReflectiveOperationException e) { throw new AssertionError(e); }
+        });
+        context.waitTicks(3);
+        context.runOnClient(mc -> {
+            try {
+                @SuppressWarnings("unchecked")
+                java.util.Map<String, int[]> boxes = (java.util.Map<String, int[]>) field(DropdownScreen.class, "panelBox").get(mc.screen);
+                int[] b = boxes.get("Slayers");
+                int w = mc.getWindow().getGuiScaledWidth(), h = mc.getWindow().getGuiScaledHeight();
+                if (b == null || b[0] < 0 || b[0] + b[2] > w || b[1] < 0 || b[1] > h - 18)
+                    throw new AssertionError("a column stayed out of reach: " + java.util.Arrays.toString(b));
+                @SuppressWarnings("unchecked")
+                java.util.Map<String, int[]> placed = (java.util.Map<String, int[]>) field(DropdownScreen.class, "placed").get(null);
+                placed.clear();
+            } catch (ReflectiveOperationException e) { throw new AssertionError(e); }
+        });
+        context.runOnClient(mc -> {
+            try { field(DropdownScreen.class, "query").set(null, "goop"); }
+            catch (ReflectiveOperationException e) { throw new AssertionError(e); }
+            EndsightClient.registry().invalidateSearch();
+        });
+        context.waitTicks(4);
+        context.takeScreenshot("dropdown-search");
+        context.runOnClient(mc -> {
+            try { field(DropdownScreen.class, "query").set(null, ""); }
+            catch (ReflectiveOperationException e) { throw new AssertionError(e); }
+            EndsightClient.registry().invalidateSearch();
+            com.endsight.hud.HudPlacementScreen.open();
+        });
+        context.waitTicks(6);
+        context.takeScreenshot("dropdown-edit-hud");
+        context.runOnClient(mc -> mc.setScreen(new SettingsScreen(mc.screen, "Endsight", EndsightScreen.appearance())));
+        context.waitTicks(6);
+        context.takeScreenshot("dropdown-appearance");
+        context.runOnClient(mc -> { Theme.menuStyle("Pages"); mc.setScreen(null); });
+        System.out.println("DROPDOWN SHOTS DONE");
+    }
+
+    private static java.lang.reflect.Field field(Class<?> owner, String name) throws ReflectiveOperationException {
+        var f = owner.getDeclaredField(name);
+        f.setAccessible(true);
+        return f;
+    }
+
+    private static void setStatic(Class<?> owner, String name, Object value) throws ReflectiveOperationException {
+        field(owner, name).set(null, value);
     }
 }

@@ -92,6 +92,7 @@ public final class DebugMessage {
     public static void init() {
         load();
         ClientTickEvents.END_CLIENT_TICK.register(mc -> {
+            if (!com.endsight.Servers.active()) return;
             if (mc.screen instanceof AbstractContainerScreen<?> screen && page(screen, PAGE)) learn(readPage(screen));
             // Five seconds in, so the line is not lost under the server's join messages.
             else if (!told && lines == null && LootFilter.on() && mc.player != null

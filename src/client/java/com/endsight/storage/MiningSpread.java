@@ -138,8 +138,8 @@ public final class MiningSpread {
 
     public static void init() {
         load();
-        ClientTickEvents.END_CLIENT_TICK.register(MiningSpread::tick);
-        LevelRenderEvents.BEFORE_GIZMOS.register(ctx -> gizmos());
+        ClientTickEvents.END_CLIENT_TICK.register(mc -> { if (com.endsight.Servers.active()) tick(mc); });
+        LevelRenderEvents.BEFORE_GIZMOS.register(ctx -> { if (com.endsight.Servers.active()) gizmos(); });
         ScreenEvents.AFTER_INIT.register((client, screen, w, h) -> {
             if (screen instanceof AbstractContainerScreen<?> container) {
                 ScreenEvents.afterTick(screen).register(s -> scanMenu(container));

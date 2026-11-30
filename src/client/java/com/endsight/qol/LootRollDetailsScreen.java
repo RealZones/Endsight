@@ -79,7 +79,17 @@ public final class LootRollDetailsScreen extends ChatScreen {
     private int viewportH() { return Math.max(1, boxH - FOOTER_H); }
     private int maxScroll() { return Math.max(0, contentHeight - viewportH()); }
 
+    private int wrappedWidth = -1, wrappedHeight = -1;
+    private Object wrappedFont;
+
     private void layout() {
+        // The pinned roll never changes, so the wrapped rows only depend on the window and
+        // font. They were re-split every frame, click and scroll before culling.
+        if (wrappedWidth == width && wrappedHeight == height && wrappedFont == font && !rows.isEmpty()) {
+            scroll = Math.max(0, Math.min(scroll, maxScroll()));
+            return;
+        }
+        wrappedWidth = width; wrappedHeight = height; wrappedFont = font;
         rows.clear();
         // Vanilla's ShowText hover wraps at half the screen (at least 200 pixels).
         // Use the same text density, with a screen-edge cap for very small windows.

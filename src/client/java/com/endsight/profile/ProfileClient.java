@@ -14,7 +14,7 @@ import java.util.concurrent.*;
 /** Public profile reads and private price reads never block a client tick. */
 public final class ProfileClient {
     private static final HttpClient HTTP = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(8)).build();
-    private static final String PRICES = "http://217.77.7.143:8791/v1/estimate/batch";
+    private static final String PRICES = "https://dsmnet.xyz/v1/estimate/batch";
     private static CompletableFuture<JsonObject> catalog;
     private static final ProfileNames NAMES = new ProfileNames(FabricLoader.getInstance().getConfigDir().resolve("endsight/profile-players.txt"));
     private static long catalogAt;
@@ -26,7 +26,6 @@ public final class ProfileClient {
     public static com.endsight.ui.Module module() {
         return com.endsight.ui.Module.group("qol.profiles","Player profiles","Browse Dragsim players with /pv.","General",List.of(
                 new com.endsight.ui.Setting.Action("Your profile","Open your saved Dragsim profile.","Open",() -> open(Minecraft.getInstance().getUser().getName())),
-                new com.endsight.ui.Setting.Toggle("Item prices","Show reliable market and craft prices in item tooltips.",TooltipPrices::enabled,TooltipPrices::enabled),
                 new com.endsight.ui.Setting.Toggle("Count skins and dyes","Add loose skins and dyes to networth.",ProfileClient::countCosmetics,ProfileClient::countCosmetics)));
     }
 
@@ -36,7 +35,6 @@ public final class ProfileClient {
     public static void countCosmetics(boolean value) { countCosmetics = value; }
 
     public static void init() {
-        TooltipPrices.init();
         ClientCommandRegistrationCallback.EVENT.register((dispatcher, context) -> ProfileCommands.register(
                 dispatcher, source -> source.getClient().getUser().getName(),
                 source -> NAMES.withOnline(source.getClient().getConnection().getSuggestionsProvider().getOnlinePlayerNames()),
@@ -79,12 +77,22 @@ public final class ProfileClient {
             boardsAt = System.currentTimeMillis();
             CompletableFuture<JsonObject> networth = get("https://dragsim.co/api/leaderboards/networth", 2_000_000)
                     .exceptionally(error -> new JsonObject());
-            boards = get("https://dragsim.co/api/home", 2_000_000).thenCombine(networth, (home, worth) -> {
+            CompletableFuture<JsonObject> catacombs = get("https://dsmnet.xyz/v1/profile-stats/board", 4_000_000)
+                    .exceptionally(error -> new JsonObject());
+            boards = get("https://dragsim.co/api/home", 2_000_000).exceptionally(error -> new JsonObject()).thenCombine(networth, (home, worth) -> {
                 JsonObject all = ProfileData.object(home, "boards").deepCopy();
                 if (worth.has("rows") && worth.get("rows").isJsonArray()) all.add("networth", worth.get("rows"));
                 for (JsonElement board : all.asMap().values()) if (board.isJsonArray()) {
                     for (JsonElement row : board.getAsJsonArray()) if (row.isJsonObject())
                         NAMES.include(ProfileData.text(row.getAsJsonObject(), "username", ""));
+                }
+                return all;
+            }).thenCombine(catacombs, (all, cata) -> {
+                if(cata.has("rows") && cata.get("rows").isJsonArray()) {
+                    all.add("catacombs_xp",cata.get("rows"));
+                    JsonObject info=new JsonObject();
+                    info.addProperty("tracked_players",ProfileData.integer(cata,"tracked_players",0));
+                    all.add("catacombs_info",info);
                 }
                 return all;
             });
@@ -128,6 +136,17 @@ public final class ProfileClient {
             synchronized (profiles) { profiles.put(path, new Cached(System.currentTimeMillis(), json)); }
             return result;
         });
+    }
+
+    public static CompletableFuture<JsonObject> dungeonRecords(String player,String profile) {
+        if(!player.matches("[A-Za-z0-9_]{1,16}") || !profile.matches("[0-9a-fA-F-]{36}"))
+            return CompletableFuture.failedFuture(new IllegalArgumentException("Invalid profile."));
+        return get("https://dsmnet.xyz/v1/profile-stats/player/"+player+"?profile="+profile,100_000);
+    }
+
+    /** A read from the market service's open price routes; no account and no key. */
+    public static CompletableFuture<JsonObject> market(String url, int maximum) {
+        return get(url, maximum);
     }
 
     private static CompletableFuture<JsonObject> get(String url, int maximum) {

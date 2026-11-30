@@ -44,11 +44,13 @@ import java.util.Map;
  * what it gave. The reading is {@link GoopFight}; this is where it is shown and kept.
  *
  * The timer is its own HUD element because it is read mid-fight, next to the crosshair,
- * and the totals are not. Chat is read on GAME and GAME_CANCELED both: Ability Spam's
+ * and the totals are not. Chat is read on GAME and GAME_CANCELED both: Chat Spam's
  * Goop option hides the encounter's narration, and a hidden line arrives on
  * GAME_CANCELED instead - once, so nothing is counted twice.
  */
 public final class GoopTracker {
+    /** Where this tracker prices items you have not priced yourself; see NpcPrices.MARKET_MODES. */
+    private static String prices = "Median";
     private GoopTracker() {
     }
 
@@ -97,6 +99,8 @@ public final class GoopTracker {
                 }, List.of(
                 new Setting.Choice("Period", "Show this session or saved totals.", List.of("Session", "All Time"),
                         () -> period, v -> period = v),
+                new Setting.Choice("Prices", "Market price for items you have not priced yourself.",
+                        com.endsight.qol.NpcPrices.MARKET_MODES, () -> prices, v -> prices = v),
                 new Setting.Action("Drop prices", "Set what each drop and a Goop are worth.", "Edit",
                         com.endsight.dragons.DropPricesScreen::openGoop),
                 new Setting.Action("Reset session", "Clear this session without changing saved totals.", "Reset",
@@ -105,8 +109,8 @@ public final class GoopTracker {
 
     public static void init() {
         load();
-        ClientReceiveMessageEvents.GAME.register((message, overlay) -> { if (!overlay) message(message); });
-        ClientReceiveMessageEvents.GAME_CANCELED.register((message, overlay) -> { if (!overlay) message(message); });
+        ClientReceiveMessageEvents.GAME.register((message, overlay) -> { if (!overlay && com.endsight.Servers.active()) message(message); });
+        ClientReceiveMessageEvents.GAME_CANCELED.register((message, overlay) -> { if (!overlay && com.endsight.Servers.active()) message(message); });
         ClientPlayConnectionEvents.DISCONNECT.register((handler, client) -> { leave(System.currentTimeMillis()); save(); });
         ClientLifecycleEvents.CLIENT_STOPPING.register(client -> save());
         ClientTickEvents.END_CLIENT_TICK.register(GoopTracker::tick);
@@ -292,7 +296,7 @@ public final class GoopTracker {
         String turn = turn(since);
         if (turn != null) rows.add(new HudCard.Row(turn, ""));
         if (c.fights > 0) {
-            var takings = NpcPrices.takings(c.drops, COST_ITEM, c.placed);
+            var takings = NpcPrices.takings(c.drops, COST_ITEM, c.placed, prices);
             String unknown = takings.unpriced() ? " §7+ ?" : "";
             int colour = takings.profit() < 0 ? Theme.neg() : Theme.pos();
             rows.add(new HudCard.Row("Profit", NpcPrices.coins(takings.profit()) + unknown, colour));

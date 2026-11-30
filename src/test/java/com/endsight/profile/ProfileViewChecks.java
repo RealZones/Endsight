@@ -55,6 +55,8 @@ public final class ProfileViewChecks {
     }
     public static void main(String[] args) throws Exception {
         bestiaryCompletion();
+        bestiaryFamilies();
+        dungeonLevels();
         petSuggestions();
         petLore();
         ProfileData data=data();var prepared=new ProfileViewData(data,new JsonObject());
@@ -120,6 +122,35 @@ public final class ProfileViewChecks {
         System.out.println(checks+" profile presentation, search, ordering and formatting checks passed");
     }
 
+    private static void bestiaryFamilies() {
+        JsonObject values=new JsonObject();
+        for(String id:List.of("NEST_ZEALOT_BRUISER","NEST_ZEALOT","SPECIAL_ZEALOT","WARDEN","ENDSTONE_PROTECTOR","GOOP","THE_DISTURBED",
+                "DUNGEON_ZOMBIE_SOLDIER","DUNGEON_WITHERMANCER","VOIDCRAZED_MANIAC","RIFTBORN_SERAPH","VOIDLING_DEVOTEE","RIFT_SLIMELING")) values.addProperty(id,1);
+        values.addProperty("NEST_ZEALOT",1_000_000);
+        var groups=ProfileBestiary.groups(values);
+        var end=groups.stream().filter(g -> g.name().equals("End island")).findFirst().orElseThrow();
+        yes(ProfileBestiary.metrics(end.name(),end.values()).stream().map(ProfileViewData.Metric::key).toList()
+                .equals(List.of("ENDSTONE_PROTECTOR","WARDEN","SPECIAL_ZEALOT","NEST_ZEALOT","NEST_ZEALOT_BRUISER")),"End priority survives unequal kill totals");
+        yes(ProfileBestiary.group("DUNGEON_ZOMBIE_SOLDIER").equals("Dungeons") && ProfileBestiary.group("DUNGEON_WITHERMANCER").equals("Dungeons"),"All dungeon families share their own category");
+        for(String id:List.of("VOIDGLOOM_SERAPH_MOB","RIFTBORN_SERAPH","VOIDCRAZED_MANIAC","VOIDLING_DEVOTEE","RIFT_SLIMELING","REVENANT_HORROR_MOB"))
+            yes(ProfileBestiary.group(id).equals("Slayer"),"Slayer family: "+id);
+        var other=groups.stream().filter(g -> g.name().equals("Other")).findFirst().orElseThrow();
+        yes(ProfileBestiary.metrics(other.name(),other.values()).stream().map(ProfileViewData.Metric::key).toList().equals(List.of("THE_DISTURBED","GOOP")),"Other starts with Disturbed and Goop");
+        yes(groups.stream().mapToInt(g -> g.values().size()).sum()==values.size(),"Grouping never hides a recorded mob");
+    }
+    private static void dungeonLevels() {
+        JsonObject root=JsonParser.parseString("{\"player\":{},\"profile\":{\"skills\":{\"catacombs\":130},\"dungeons\":{\"class_xp\":{\"MAGE\":75,\"HEALER\":30,\"NECROMANCER\":60},\"completions\":{\"F7\":4,\"F5\":2}}}}").getAsJsonObject();
+        JsonObject catalog=JsonParser.parseString("{\"progression\":{\"catacombs\":[50,125,235]}}").getAsJsonObject();
+        var prepared=new ProfileViewData(new ProfileData(root),catalog);
+        var cata=prepared.dungeonLevels.getFirst();
+        yes(cata.level().level()==2 && cata.earned()==5 && cata.needed()==110,"Dungeon cards show XP within the current level");
+        var mage=prepared.dungeonLevels.stream().filter(v -> v.key().equals("MAGE")).findFirst().orElseThrow();
+        yes(mage.level().level()==1 && mage.earned()==25 && mage.needed()==75,"Class XP uses Catacombs thresholds");
+        var necro=prepared.dungeonLevels.stream().filter(v -> v.key().equals("NECROMANCER")).findFirst().orElseThrow();
+        yes(necro.level().xp()==60 && prepared.dungeonLevels.size()==6,"Legacy Healer does not duplicate Necromancer");
+        yes(prepared.floorCompletions.get("F1").getAsInt()==4 && prepared.floorCompletions.get("F2").getAsInt()==2,"Dungeon completions keep Dragsim floor names");
+        yes(new ProfileViewData(new ProfileData(root),new JsonObject()).dungeonLevels.getFirst().level().level()==-1,"Missing curve does not invent a dungeon level");
+    }
     private static void bestiaryCompletion() {
         for(String dragon:List.of("PROTECTOR_DRAGON","GOLDEN_DRAGON","ARCANE_DRAGON","CHAOTIC_DRAGON","BERSERK_DRAGON")) {
             yes(!BestiaryProgress.maxed(dragon,199),"A dragon below 200 is incomplete: "+dragon);

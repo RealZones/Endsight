@@ -2,6 +2,7 @@ package com.endsight.storage;
 
 import com.endsight.hud.Toast;
 import com.endsight.qol.Rarity;
+import com.endsight.ui.Anim;
 import com.endsight.ui.Draw;
 import com.endsight.ui.Module;
 import com.endsight.ui.Setting;
@@ -9,7 +10,6 @@ import com.endsight.ui.Theme;
 import com.endsight.zealots.Zealots;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
-import net.fabricmc.fabric.api.client.item.v1.ItemTooltipCallback;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenKeyboardEvents;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenMouseEvents;
@@ -29,7 +29,6 @@ import net.minecraft.nbt.NbtAccounter;
 import net.minecraft.nbt.NbtIo;
 import net.minecraft.nbt.NbtOps;
 import net.minecraft.nbt.Tag;
-import net.minecraft.ChatFormatting;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.RegistryOps;
 import net.minecraft.world.Container;
@@ -134,8 +133,6 @@ public final class Recipes {
     private static boolean iconsLoaded, iconsDirty;
     /** The ender chest, by title, the last time it was open - /ec holds things too. */
     private static final Map<String, List<ItemStack>> CHESTS = new LinkedHashMap<>();
-    private static boolean mpDirty = true;
-    private static int mpEstimate;
     /**
      * Windows whose contents count as yours. The Accessory Bag was missing: every
      * talisman in it read as not owned, so the list offered to craft the Rose Talisman
@@ -182,28 +179,12 @@ public final class Recipes {
                         new Setting.Toggle("Close to craft",
                                 "List beside the window of what you are nearest to making.",
                                 () -> closeList, v -> closeList = v),
-                        new Setting.Toggle("Magical Power",
-                                "Show an estimated live total in the Accessory Bag.",
-                                () -> showMp, v -> showMp = v),
                         new Setting.Note("Known", () -> RECIPES.size() + " recipes, "
                                 + CATEGORY.size() + " categories, " + ForgeRecipes.recipeCount() + " forge crafts")));
     }
 
     public static void init() {
         load();
-        // The estimate on the bag itself, not only inside it: hovering the Accessory Bag in
-        // the menu gets a Magical Power line under the server's Accessory Power, styled the
-        // same, so the number is there before the bag is even opened.
-        ItemTooltipCallback.EVENT.register((stack, context, flag, lines) -> {
-            if (!enabled || !showMp || stack.isEmpty() || !name(stack).equals("Accessory Bag")) return;
-            if (CHESTS.keySet().stream().noneMatch(key -> key.startsWith("Accessory Bag #"))) return;
-            for (int i = 0; i < lines.size(); i++) {
-                if (!Zealots.strip(lines.get(i).getString()).startsWith("Accessory Power:")) continue;
-                lines.add(i + 1, Component.literal("Magical Power: ").withStyle(ChatFormatting.GRAY)
-                        .append(Component.literal("~" + magicalPower()).withStyle(ChatFormatting.GOLD)));
-                return;
-            }
-        });
         ScreenEvents.AFTER_INIT.register((client, screen, w, h) -> {
             if (!(screen instanceof AbstractContainerScreen<?> container)) return;
             // The bag gets the accessory list; the grid would sit on top of it, so the
@@ -231,10 +212,11 @@ public final class Recipes {
                 iconsLoaded = true;
                 loadIcons();
             }
-            if (iconsDirty && System.currentTimeMillis() - iconsSaved > 15_000) saveIcons();
+            if (iconsDirty && System.currentTimeMillis() - iconsSaved > 15_000) saveIcons(false);
+            if (recentDirty) saveRecent();
         });
         ClientLifecycleEvents.CLIENT_STOPPING.register(client -> {
-            if (iconsDirty) saveIcons();
+            if (iconsDirty) saveIcons(true);
             if (recentDirty) saveRecent();
         });
     }
@@ -275,7 +257,6 @@ public final class Recipes {
                 for (ItemStack s : slots) copy.add(s.copy());
                 CHESTS.put(key, copy);
                 iconsDirty = true;
-                mpDirty = true;
                 holdingsAt = 0;
             }
         }
@@ -318,7 +299,6 @@ public final class Recipes {
         chestHoldings.clear();
         holdingsAt = 0;
         tipFor = null;
-        mpDirty = true;
     }
 
     private static void remember(ItemStack s) {
@@ -338,7 +318,7 @@ public final class Recipes {
     }
 
     /** One stack per name, and the ender chest's contents, as the storage snapshots are kept. */
-    private static void saveIcons() {
+    private static void saveIcons(boolean wait) {
         Minecraft mc = Minecraft.getInstance();
         if (mc.level == null) return;
         iconsDirty = false;
@@ -359,9 +339,9 @@ public final class Recipes {
             CompoundTag root = new CompoundTag();
             root.put("icons", icons);
             root.put("chests", chests);
-            Files.createDirectories(dir());
-            NbtIo.writeCompressed(root, iconsFile());
-        } catch (IOException | RuntimeException e) {
+            if (wait) BackgroundNbt.writeAndWait(root, iconsFile(), "recipe items");
+            else BackgroundNbt.write(root, iconsFile(), "recipe items");
+        } catch (RuntimeException e) {
             System.err.println("[Endsight] could not write recipe items: " + e);
         }
     }
@@ -373,7 +353,7 @@ public final class Recipes {
         boolean hadFile = Files.exists(f);
         if (hadFile) readIconFile(f, true);
         boolean merged = mergeBundledIcons();
-        if (!hadFile || merged) saveIcons();
+        if (!hadFile || merged) saveIcons(false);
     }
 
     private static boolean readIconFile(Path f, boolean includeChests) {
@@ -395,7 +375,6 @@ public final class Recipes {
                     // Normalised on the way in too, so a file already holding both an
                     // "Accessory Bag" and an "Accessory Bag (1/2)" collapses to one on load.
                     CHESTS.put(chestKey(c.getStringOr("title", "Ender Chest")), items);
-                    mpDirty = true;
                 }
             }
             return changed;
@@ -440,31 +419,6 @@ public final class Recipes {
             if (key.startsWith("Accessory Bag #")) out.addAll(items);
         });
         return out;
-    }
-
-    private static int magicalPower() {
-        if (!mpDirty) return mpEstimate;
-        mpDirty = false;
-        List<MagicalPower.Accessory> bag = new ArrayList<>();
-        for (ItemStack stack : accessoryBag()) {
-            if (stack.isEmpty()) continue;
-            Rarity.Info info = Rarity.read(stack);
-            if (info == null || !info.type().equals("ACCESSORY")) continue;
-            String name = name(stack);
-            String recipe = recipeFor(name);
-            bag.add(new MagicalPower.Accessory(recipe == null ? name : recipe, info.rarity()));
-        }
-        Set<String> accessories = CATEGORY.getOrDefault("Accessories", new LinkedHashSet<>());
-        Map<String, List<String>> ingredients = new HashMap<>();
-        for (String name : accessories) {
-            Recipe recipe = RECIPES.get(name);
-            if (recipe != null) ingredients.put(name, recipe.needs().stream().map(Ingredient::name).toList());
-        }
-        Set<String> bagNames = new HashSet<>();
-        for (MagicalPower.Accessory accessory : bag) bagNames.add(accessory.name());
-        Map<String, String> parent = MagicalPower.parents(ingredients, accessories, bagNames);
-        mpEstimate = MagicalPower.total(bag, parent);
-        return mpEstimate;
     }
 
     /** A stack of this name you are holding or have in storage, or null. */
@@ -820,6 +774,80 @@ public final class Recipes {
     /** What the left box shows: a recipe, or an item whose uses are listed; null for closed. */
     private static String openRecipe, openUses;
 
+    // ── motion ─────────────────────────────────────────────────────────────────
+    // Reset by attachPanel, so a window opens with everything already where it is:
+    // the panel is up on every inventory you open, and sliding it in each time would be
+    // a wait put in front of the most frequent thing the mod draws.
+
+    /** The grid sliding out from the right edge it lives on (1 out, 0 tucked), and the viewer from the left. */
+    private static final Anim panelIn = new Anim(), viewerIn = new Anim();
+    /** The selected category's bar, travelling to the new one. */
+    private static final Anim catBar = new Anim();
+    private static boolean catBarPlaced;
+    /** A short push of the cells in the direction you paged (X) or moved category (Y), settling to 0. */
+    private static final Anim nudgeX = new Anim(), nudgeY = new Anim();
+    private static final int NUDGE = 8;
+    private static int drawnPage = -1;
+    private static String drawnCat, drawnQuery;
+    /** What the viewer showed last, so it can be drawn sliding out after it was closed. */
+    private static String leavingRecipe, leavingUses;
+    /**
+     * Hover glow per cell: on at once, fading over ~120 ms when the mouse moves on. A hover
+     * that only snaps reads as flicker when the mouse crosses a grid; one that eases in
+     * as well would lag a pointer people sweep fast. Arrays, not Anims: two hundred cells.
+     */
+    private static final float[] cellGlow = new float[512], catGlow = new float[64], recentGlow = new float[32];
+    private static float tabGlow, glowDecay;
+    private static long glowNs;
+
+    private static void stepGlow() {
+        long now = System.nanoTime();
+        float dt = glowNs == 0 ? 0 : Math.min(0.1f, (now - glowNs) / 1e9f);
+        glowNs = now;
+        glowDecay = (float) Math.exp(-dt * 25);
+    }
+
+    private static float glow(float[] glow, int i, boolean hover) {
+        if (i < 0 || i >= glow.length) return hover ? 1 : 0;
+        float v = hover ? 1 : glow[i] * glowDecay;
+        return glow[i] = v < 0.01f ? 0 : v;
+    }
+
+    private static void resetMotion() {
+        panelIn.set(shown ? 1 : 0);
+        boolean open = openRecipe != null || openUses != null;
+        viewerIn.set(open ? 1 : 0);
+        leavingRecipe = openRecipe;
+        leavingUses = openUses;
+        catBarPlaced = false;
+        drawnPage = -1;
+        nudgeX.set(0);
+        nudgeY.set(0);
+        java.util.Arrays.fill(cellGlow, 0);
+        java.util.Arrays.fill(catGlow, 0);
+        java.util.Arrays.fill(recentGlow, 0);
+        tabGlow = 0;
+    }
+
+    /**
+     * Whether a recipe is fully in hand, kept per holdings map. The grid asked this of
+     * every cell every frame, each time walking the recipe and allocating an int[2];
+     * holdings() keeps its map's identity until a count really changes, so the answer
+     * can be kept until then.
+     */
+    private static final Map<Recipe, Boolean> DONE = new java.util.IdentityHashMap<>();
+    private static Map<String, Integer> doneHave;
+
+    private static boolean done(Recipe r, Map<String, Integer> have) {
+        if (have != doneHave) {
+            DONE.clear();
+            doneHave = have;
+        }
+        Boolean d = DONE.get(r);
+        if (d == null) DONE.put(r, d = complete(ready(r, have)));
+        return d;
+    }
+
     /** A full recipe viewer is distinct from the small item grid on the right. */
     public static boolean overlayOpen() {
         Minecraft mc = Minecraft.getInstance();
@@ -861,7 +889,6 @@ public final class Recipes {
     // ── close to craft ───────────────────────────────────────────────────────
     /** The list beside the window: everything, nearest to craftable first. */
     private static boolean closeList = true;
-    private static boolean showMp = true;
     private static int closePage;
     private static final int CLOSE_W = 172, CLOSE_ROW = 15, CLOSE_HEAD = 22;
     /** The window it belongs beside, and the category it lists. */
@@ -1123,6 +1150,7 @@ public final class Recipes {
             page = 0;
         });
         owner = screen;
+        resetMotion();
         Screens.getWidgets(screen).add(box);
         if (LiveStorageView.active(screen)) {
             box.visible = false;
@@ -1236,6 +1264,9 @@ public final class Recipes {
             openRecipe(known);
         }
         shown = true;
+        // A key, so no slide: keyboard lookups answer in the same frame.
+        panelIn.set(1);
+        viewerIn.set(1);
         return true;
     }
 
@@ -1282,8 +1313,9 @@ public final class Recipes {
         RECENT.remove(name);
         RECENT.add(0, name);
         while (RECENT.size() > RECENT_MAX) RECENT.remove(RECENT.size() - 1);
+        // Saved with the icons on the tick, not here: a disk write inside the click
+        // handler stalled the panel's open animation for that frame.
         recentDirty = true;
-        saveRecent();
     }
 
     private static String categoryFor(String name) {
@@ -1356,30 +1388,67 @@ public final class Recipes {
         // This overlay is painted after the inventory. Starting its own stratum
         // prevents every grid rim from searching the inventory's GUI layer tree.
         g.nextStratum();
-        String title = Zealots.strip(s.getTitle().getString()).trim();
-        if (showMp && ACCESSORY_BAG.matcher(title).matches()
-                && CHESTS.keySet().stream().anyMatch(key -> key.startsWith("Accessory Bag #"))) {
-            String value = "~MP " + magicalPower();
-            if (font.width(title) + font.width(value) + 22 <= s.imageWidth) {
-                Draw.textRight(g, font, value, s.leftPos + s.imageWidth - 8, s.topPos + 6, Theme.accent());
-            }
-        }
         // The close list stands on its own: it is beside the window, not part of the
         // grid, and it is still worth having with the grid tucked away.
-        if (closeList) drawClose(s, g, font, holdings(), mx, my);
+        // closeBox first: Java evaluates holdings() before drawClose can refuse, and a
+        // non-Accessory screen was paying for a full inventory + storage merge for nothing.
+        if (closeList && closeBox(s) != null) drawClose(s, g, font, holdings(), mx, my);
         if (panel) {
-            if (box != null) { box.visible = shown; box.active = true; }
+            stepGlow();
+            float in = panelIn.glide(shown ? 1 : 0, Theme.GLIDE_MS);
+            // The widget draws at its resting place, under us; hidden until the panel
+            // arrives there, or its text shows through beside a panel still sliding.
+            if (box != null) { box.visible = shown && in >= 1f; box.active = true; }
             drawTab(s, g, font, mx, my);
-            Map<String, Integer> have = holdings();
-            if (shown) drawGrid(s, g, font, have, mx, my);
+            // Only counted when something will draw with it; a tucked-away panel used to
+            // rescan inventory and every snapshot regardless.
+            boolean viewerUp = openRecipe != null || openUses != null || viewerIn.value() > 0.001f;
+            Map<String, Integer> have = in > 0.001f || viewerUp ? holdings() : Map.of();
+            if (in > 0.001f) {
+                // Slides from and back to the screen edge it lives against, so the tab
+                // reads as what pulls it out. No hover while moving: the cells are not
+                // where the mouse thinks they are yet.
+                var pose = g.pose();
+                pose.pushMatrix();
+                pose.translate((1 - in) * (frame(s).w() + 8), 0);
+                try { drawGrid(s, g, font, have, in >= 1f ? mx : -10_000, in >= 1f ? my : -10_000); }
+                finally { pose.popMatrix(); }
+            }
             // The viewer is not part of the grid: a recipe opened from the accessory
             // list has to be readable with the grid tucked away.
-            if (openRecipe != null || openUses != null) drawViewer(s, g, font, have, mx, my);
+            boolean open = openRecipe != null || openUses != null;
+            if (open) { leavingRecipe = openRecipe; leavingUses = openUses; }
+            float vin = viewerIn.glide(open ? 1 : 0, open ? Theme.GLIDE_MS : 180);
+            if (vin > 0.001f && (leavingRecipe != null || leavingUses != null)) {
+                // Closed, it is drawn with what it last showed while it slides off the left
+                // edge. drawViewer only reads these, so swapping them for the draw is safe.
+                String keepRecipe = openRecipe, keepUses = openUses;
+                openRecipe = leavingRecipe;
+                openUses = leavingUses;
+                var pose = g.pose();
+                pose.pushMatrix();
+                pose.translate(-(1 - vin) * (viewer(s).w() + 8), 0);
+                boolean live = open && vin >= 1f;
+                try { drawViewer(s, g, font, have, live ? mx : -10_000, live ? my : -10_000); }
+                finally {
+                    pose.popMatrix();
+                    openRecipe = keepRecipe;
+                    openUses = keepUses;
+                }
+            }
         } else if (box != null) {
             box.visible = false;
         }
         // Last, and outside every gate: the tooltip belongs to whatever is hovered, and
         // hovering the accessory list used to build one that nothing ever drew.
+        if (pendingTip == null && (panel || closeList)) {
+            // A slot's own tooltip was drawn by the screen before this overlay, so the panel's
+            // icons and counts landed on top of it, right across a Hyperion's abilities
+            // (Fear's screenshots, 2026-11-16). Drawn again here, last, the way LiveStorageView
+            // does; with nothing hovered or something carried the game draws nothing.
+            g.nextStratum();
+            s.extractTooltip(g, mx, my);
+        }
         drawTip(g, font);
     }
 
@@ -1410,14 +1479,16 @@ public final class Recipes {
     private static void drawTab(AbstractContainerScreen<?> s, GuiGraphicsExtractor g, Font font, int mx, int my) {
         int[] t = tab(s);
         boolean hover = mx >= t[0] && mx < t[0] + t[2] && my >= t[1] && my < t[1] + t[3];
+        tabGlow = hover ? 1 : tabGlow * glowDecay;
+        float a = 0.25f + 0.75f * tabGlow;
         // Accent, not surface: it can land on a potion-effect box, and there a dark
         // chip on a dark box is how it went missing the first time.
         if (shown) {
-            Draw.roundedRect(g, t[0], t[1], t[2], t[3], 4, Draw.alpha(Theme.accent(), hover ? 1f : 0.25f));
+            Draw.roundedRect(g, t[0], t[1], t[2], t[3], 4, Draw.alpha(Theme.accent(), a));
         } else {
-            Draw.roundedRect(g, t[0], t[1], t[2], t[3], 4, Draw.alpha(Theme.accent(), hover ? 1f : 0.25f), true, false, true, false);
+            Draw.roundedRect(g, t[0], t[1], t[2], t[3], 4, Draw.alpha(Theme.accent(), a), true, false, true, false);
         }
-        Draw.textCentered(g, font, shown ? "›" : "‹", t[0] + t[2] / 2, t[1] + t[3] / 2 - 4, hover ? Theme.bg() : Theme.accent());
+        Draw.textCentered(g, font, shown ? "›" : "‹", t[0] + t[2] / 2, t[1] + t[3] / 2 - 4, Draw.lerp(Theme.accent(), Theme.bg(), tabGlow));
     }
 
     private static void drawGrid(AbstractContainerScreen<?> s, GuiGraphicsExtractor g, Font font, Map<String, Integer> have, int mx, int my) {
@@ -1435,6 +1506,23 @@ public final class Recipes {
         int pages = Math.max(1, (list.size() + perPage - 1) / perPage);
         page = Math.max(0, Math.min(page, pages - 1));
 
+        // Which way the content just moved, if it did. Typing is left alone: it resets the
+        // page on every key, and a list that twitches while you type is worse than none.
+        if (drawnPage >= 0) {
+            if (!java.util.Objects.equals(cat, drawnCat)) {
+                List<String> cats = categories();
+                nudgeY.set(Integer.compare(cats.indexOf(cat), cats.indexOf(drawnCat)) * NUDGE);
+                java.util.Arrays.fill(cellGlow, 0);
+            } else if (page != drawnPage && java.util.Objects.equals(query, drawnQuery)) {
+                nudgeX.set(Integer.compare(page, drawnPage) * NUDGE);
+                java.util.Arrays.fill(cellGlow, 0);
+            }
+        }
+        drawnPage = page;
+        drawnCat = cat;
+        drawnQuery = query;
+        int dx = Math.round(nudgeX.glide(0, 180)), dy = Math.round(nudgeY.glide(0, 180));
+
         // Header: prev, page, next, over the grid.
         int hy = f.y + 5;
         chip(g, font, "◀", f.gridX(), hy, 14, mx, my);
@@ -1442,15 +1530,15 @@ public final class Recipes {
         Draw.textCentered(g, font, (page + 1) + " / " + pages, f.gridX() + f.gridW() / 2, hy + 3, Theme.muted());
 
         // The categories, down the left edge.
-        int cx = f.catX(), cy = f.gridY();
+        int cx = f.catX(), cy = f.gridY(), barY = -1, ci = 0;
         for (String c : categories()) {
             boolean on = c == null ? cat == null : c.equals(cat);
             boolean hover = mx >= cx && mx < cx + 18 && my >= cy && my < cy + 18;
-            slab(g, cx, cy, 18, 18, on ? Theme.accent() : 0, 0.3f, hover);
+            slab(g, cx, cy, 18, 18, on ? Theme.accent() : 0, 0.3f, glow(catGlow, ci++, hover));
             ItemStack icon = categoryIcon(c);
             if (icon != null) g.fakeItem(icon, cx + 1, cy + 1);
             else Draw.textCentered(g, font, c == null ? "All" : c.substring(0, 1), cx + 9, cy + 5, on ? Theme.accent() : Theme.muted());
-            if (on) Draw.rect(g, cx - 3, cy + 3, 1, 12, Theme.accent());
+            if (on) barY = cy;
             if (hover) {
                 pendingTip = List.of(Component.literal(c == null ? "All" : c));
                 pendingStyle = null;
@@ -1459,28 +1547,42 @@ public final class Recipes {
             }
             cy += CELL;
         }
+        if (barY >= 0) {
+            // One bar that travels, as in the menu's sidebar; placed fresh on a new window.
+            if (!catBarPlaced) { catBar.set(barY); catBarPlaced = true; }
+            Draw.rect(g, f.catX() - 3, Math.round(catBar.glide(barY, 180)) + 3, 1, 12, Theme.accent());
+        }
         if (f.recentW() > 0) drawRecent(g, font, f, have, mx, my);
         // The grid.
         int gx = f.gridX(), gy = f.gridY();
-        for (int i = 0; i < perPage; i++) {
-            int idx = page * perPage + i;
-            if (idx >= list.size()) break;
-            // Rows are submitted in the same painter order. Bound overlap searches
-            // to one row rather than all earlier cells (the main live CPU hotspot).
-            if (i % f.cols == 0) g.nextStratum();
-            int ix = gx + (i % f.cols) * CELL, iy = gy + (i / f.cols) * CELL;
-            boolean hover = mx >= ix && mx < ix + CELL && my >= iy && my < iy + CELL;
-            Recipe r = RECIPES.get(list.get(idx));
-            boolean open = r.name().equals(openRecipe);
-            int[] rd = ready(r, have);
-            boolean done = complete(rd);
-            slab(g, ix + 1, iy + 1, CELL - 2, CELL - 2, open ? Theme.accent() : done ? Theme.pos() : 0,
-                    open ? 0.35f : 0.26f, hover);
-            ItemStack icon = ICONS.get(r.name());
-            if (icon != null) g.fakeItem(icon, ix + 2, iy + 2);
-            else Draw.text(g, font, r.name().substring(0, 1), ix + 7, iy + 6, Theme.text());
-            if (ForgeRecipes.isForge(r.name())) Draw.text(g, font, "F", ix + CELL - 8, iy + 2, Theme.accent());
-            if (hover) tooltip(g, font, r, have, mx, my);
+        // Clipped only while nudged, so a pushed edge column cannot poke past the pane. Not
+        // otherwise: a scissor is not moved by the pose, and while the panel slides it would
+        // cut the grid at its resting place.
+        boolean clip = (dx != 0 || dy != 0) && panelIn.value() >= 1f;
+        if (clip) g.enableScissor(gx, gy, gx + f.gridW(), gy + f.gridH());
+        try {
+            for (int i = 0; i < perPage; i++) {
+                int idx = page * perPage + i;
+                if (idx >= list.size()) break;
+                // Rows are submitted in the same painter order. Bound overlap searches
+                // to one row rather than all earlier cells (the main live CPU hotspot).
+                if (i % f.cols == 0) g.nextStratum();
+                // Hit testing stays on the resting cell; only the drawing is pushed.
+                int ix = gx + (i % f.cols) * CELL, iy = gy + (i / f.cols) * CELL;
+                boolean hover = mx >= ix && mx < ix + CELL && my >= iy && my < iy + CELL;
+                int px = ix + dx, py = iy + dy;
+                Recipe r = RECIPES.get(list.get(idx));
+                boolean open = r.name().equals(openRecipe);
+                slab(g, px + 1, py + 1, CELL - 2, CELL - 2, open ? Theme.accent() : done(r, have) ? Theme.pos() : 0,
+                        open ? 0.35f : 0.26f, glow(cellGlow, i, hover));
+                ItemStack icon = ICONS.get(r.name());
+                if (icon != null) g.fakeItem(icon, px + 2, py + 2);
+                else Draw.text(g, font, r.name().substring(0, 1), px + 7, py + 6, Theme.text());
+                if (ForgeRecipes.isForge(r.name())) Draw.text(g, font, "F", px + CELL - 8, py + 2, Theme.accent());
+                if (hover) tooltip(g, font, r, have, mx, my);
+            }
+        } finally {
+            if (clip) g.disableScissor();
         }
 
         // The two keys, said once where the eye lands anyway; nobody reads a settings
@@ -1525,7 +1627,11 @@ public final class Recipes {
         List<String> list = recentRows();
         int max = recentCount(f);
         if (max == 0) {
-            Draw.text(g, font, "none", x + 2, y + 5, Theme.dim());
+            // Says what will appear here, not just that nothing has: "none" read as broken.
+            for (String line : Draw.wrap(font, "Recipes you open stay here", Math.max(20, f.recentW() - 4), 3)) {
+                Draw.text(g, font, line, x + 2, y + 5, Theme.dim());
+                y += 10;
+            }
             return;
         }
         for (int i = 0; i < max; i++) {
@@ -1534,11 +1640,10 @@ public final class Recipes {
             if (r == null) continue;
             int ry = y + i * rh;
             boolean hover = mx >= x && mx < x + f.recentW() && my >= ry && my < ry + rh;
-            int[] rd = ready(r, have);
-            boolean done = complete(rd);
+            boolean done = done(r, have);
             boolean isOpen = name.equals(openRecipe);
             slab(g, x, ry, f.recentW(), rh - 1, isOpen ? Theme.accent() : done ? Theme.pos() : 0,
-                    isOpen ? 0.32f : 0.18f, hover);
+                    isOpen ? 0.32f : 0.18f, glow(recentGlow, i, hover));
             ItemStack icon = ICONS.get(name);
             if (icon != null) g.fakeItem(icon, x + 1, ry + (rh - 16) / 2);
             Draw.text(g, font, fit(font, name, f.recentW() - 32), x + 20, ry + (rh - 8) / 2,
@@ -1556,10 +1661,15 @@ public final class Recipes {
      * outline is fourteen fills and there are a hundred-odd cells a frame.
      */
     private static void slab(GuiGraphicsExtractor g, int x, int y, int w, int h, int tint, float tintAlpha, boolean hover) {
-        int rim = tint != 0 ? Draw.alpha(tint, hover ? 1f : 0.85f) : Draw.alpha(Theme.text(), hover ? 0.45f : 0.16f);
+        slab(g, x, y, w, h, tint, tintAlpha, hover ? 1f : 0f);
+    }
+
+    /** {@code hover} from 0 to 1, so a cell the mouse just left fades rather than snaps. */
+    private static void slab(GuiGraphicsExtractor g, int x, int y, int w, int h, int tint, float tintAlpha, float hover) {
+        int rim = tint != 0 ? Draw.alpha(tint, 0.85f + 0.15f * hover) : Draw.alpha(Theme.text(), 0.16f + 0.29f * hover);
         Draw.frame(g, x, y, w, h, rim);
-        if (tint != 0 || hover) Draw.rect(g, x + 1, y + 1, w - 2, h - 2,
-                tint != 0 ? Draw.alpha(tint, hover ? 0.3f : 0.16f) : Draw.alpha(Theme.text(), 0.1f));
+        if (tint != 0) Draw.rect(g, x + 1, y + 1, w - 2, h - 2, Draw.alpha(tint, 0.16f + 0.14f * hover));
+        else if (hover > 0.02f) Draw.rect(g, x + 1, y + 1, w - 2, h - 2, Draw.alpha(Theme.text(), 0.1f * hover));
     }
 
     private static int chip(GuiGraphicsExtractor g, Font font, String text, int x, int y, int w, int mx, int my) {
@@ -1576,6 +1686,12 @@ public final class Recipes {
     private static net.minecraft.resources.Identifier tipStyle;
     private static ItemStack tipIcon;
     private static long tipForgeRevision = -1;
+    private static long tipBuiltAt;
+    /** How long a kept tooltip is trusted. Other mods can add lines to an item's tooltip a moment
+     *  after it is first built, a price fetched in the background for example, and a tooltip kept
+     *  for as long as the mouse stays put never showed them. Twice a second is still nothing next
+     *  to rebuilding every frame. */
+    private static final long TIP_REFRESH_MS = 500;
 
     /**
      * Kept while the mouse stays on the same cell and the holdings are the same count:
@@ -1585,7 +1701,9 @@ public final class Recipes {
     private static void tooltip(GuiGraphicsExtractor g, Font font, Recipe r, Map<String, Integer> have, int mx, int my) {
         ItemStack icon = ICONS.get(r.name());
         long forgeRevision = ForgeRecipes.revision();
-        if (r.name().equals(tipFor) && have == tipHave && icon == tipIcon && tipForgeRevision == forgeRevision) {
+        long now = System.currentTimeMillis();
+        if (r.name().equals(tipFor) && have == tipHave && icon == tipIcon && tipForgeRevision == forgeRevision
+                && now - tipBuiltAt < TIP_REFRESH_MS) {
             pendingTip = tipLines;
             pendingStyle = tipStyle;
             tipX = mx;
@@ -1593,6 +1711,7 @@ public final class Recipes {
             return;
         }
         tipFor = r.name();
+        tipBuiltAt = now;
         tipHave = have;
         tipIcon = icon;
         tipForgeRevision = forgeRevision;
@@ -2123,12 +2242,17 @@ public final class Recipes {
             if (box != null) box.setFocused(false);
             return true;
         }
-        if (!shown) return false;
-        Frame f = frame(s);
-        boolean inGrid = mx >= f.x && mx < f.x + f.w && my >= f.y && my < f.y + f.h;
+        // The recipe box takes its clicks whether the grid is out or not, because it draws
+        // either way - a recipe opened from the accessory list is read with the grid tucked.
+        // This used to return on a tucked grid before it looked at the box, so its X, back
+        // and every ingredient did nothing, and the click fell through to the inventory
+        // behind: with an item on the cursor, that threw the item out of the window. A
+        // gametest that tucks the grid and clicks the X with the real mouse found it.
         Viewer v = viewer(s);
         boolean inViewer = (openRecipe != null || openUses != null)
                 && mx >= v.x && mx < v.x + v.w && my >= v.y && my < v.y + v.h;
+        Frame f = frame(s);
+        boolean inGrid = shown && mx >= f.x && mx < f.x + f.w && my >= f.y && my < f.y + f.h;
         if (!inGrid && !inViewer) {
             if (box != null) box.setFocused(false);
             return false;

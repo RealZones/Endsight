@@ -38,9 +38,11 @@ public final class BloodRoomLogic {
 
     /** The same sentence, two seconds early, naming nothing. Not a spawn. */
     private static final String DECOY = "Let's see how you can handle this";
+    private static final Pattern FORMATTING = Pattern.compile("§.");
 
     /** What a single run measured, in milliseconds. */
     private static final List<Long> observed = new ArrayList<>();
+    private static long estimate = 10_000;
 
     /** The estimate before anything has been measured: one recorded run. */
     public static final long DEFAULT_DELAY_MS = 10_000;
@@ -69,6 +71,12 @@ public final class BloodRoomLogic {
     public static void measured(long millis) {
         if (millis < 1_000 || millis > 60_000) return;      // a reconnect, not a run
         observed.add(millis);
+        if (observed.size() > 63) observed.removeFirst();
+        List<Long> sorted = new ArrayList<>(observed);
+        sorted.sort(Long::compare);
+        int middle = sorted.size() / 2;
+        estimate = sorted.size() % 2 == 1 ? sorted.get(middle)
+                : (sorted.get(middle - 1) + sorted.get(middle)) / 2;
     }
 
     /**
@@ -79,12 +87,7 @@ public final class BloodRoomLogic {
      * the estimate for every run after it.
      */
     public static long expected() {
-        if (observed.isEmpty()) return DEFAULT_DELAY_MS;
-        List<Long> sorted = new ArrayList<>(observed);
-        sorted.sort(Long::compare);
-        int middle = sorted.size() / 2;
-        return sorted.size() % 2 == 1 ? sorted.get(middle)
-                : (sorted.get(middle - 1) + sorted.get(middle)) / 2;
+        return estimate;
     }
 
     public static int samples() {
@@ -93,9 +96,10 @@ public final class BloodRoomLogic {
 
     public static void forget() {
         observed.clear();
+        estimate = DEFAULT_DELAY_MS;
     }
 
     static String plain(String raw) {
-        return raw == null ? "" : raw.replaceAll("§.", "").trim();
+        return raw == null ? "" : FORMATTING.matcher(raw).replaceAll("").trim();
     }
 }

@@ -130,6 +130,11 @@ public sealed interface Setting {
     record Action(String label, String description, String button, Runnable run) implements Setting {
     }
 
+    /** Free text opens a focused editor, so typing cannot also filter the module browser. */
+    record Text(String label, String description, int maxLength, Supplier<String> get,
+                Consumer<String> set, java.util.function.Predicate<String> valid) implements Setting {
+    }
+
     /**
      * A verb with its own key chip.
      *

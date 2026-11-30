@@ -236,7 +236,7 @@ public final class MiningSession {
         // slayer or a dragon is not what anyone at the mine is waiting on. Epic or
         // better by the pet's own colour, while the session has been active this minute.
         net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents.GAME.register((message, overlay) -> {
-            if (!enabled || !petAlert || overlay) return;
+            if (!enabled || !petAlert || overlay || !com.endsight.Servers.active()) return;
             String raw = message.getString();
             String line = Zealots.strip(raw).trim();
             if (com.endsight.dragons.DragonTimer.isPlayerChat(line)) return;
@@ -264,7 +264,7 @@ public final class MiningSession {
         });
         ClientTickEvents.END_CLIENT_TICK.register(MiningSession::tick);
         ClientReceiveMessageEvents.GAME.register((message, overlay) -> {
-            if (!overlay && enabled) onLine(message);
+            if (!overlay && enabled && com.endsight.Servers.active()) onLine(message);
         });
         HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("endsight", "mining_session"), (g, delta) -> draw(g));
         HudLayout.register(ID, "Mining Session", 0.006f, 0.26f,
@@ -390,6 +390,7 @@ public final class MiningSession {
     private static void countInventoryGain(Minecraft mc, boolean count) {
         Map<String, Long> now = materialValues(mc);
         Map<String, Long> crafted = craftedValues(mc);
+        rollKinds();
         if (!count) gainLedger.clear();
         if (inventoryBaseline && count) {
             java.util.Set<String> seen = new java.util.HashSet<>(now.keySet());
@@ -467,19 +468,50 @@ public final class MiningSession {
     private record MaterialValue(String name, long units) {
     }
 
+    /*
+     * What each item name comes to, by the name's own object. The tick reads every bag
+     * slot twice (net and crafted counts), and each read flattened the name, stripped
+     * it and ran it through a dozen lowercase replaces - for a bag that rarely changes.
+     * The hover name is the same Component object for as long as the stack keeps its
+     * name, so the last tick's answers carry over; a renamed or new stack is read fresh.
+     */
+    private record Kind(String material, long each) { }
+    private static final Kind NOT_MATERIAL = new Kind(null, 0);
+    private static java.util.IdentityHashMap<Component, Kind> kinds = new java.util.IdentityHashMap<>();
+    private static java.util.IdentityHashMap<Component, Kind> nextKinds = new java.util.IdentityHashMap<>();
+
     private static MaterialValue materialValue(ItemStack s) {
         if (s.isEmpty()) return null;
-        String name = Zealots.strip(s.getHoverName().getString()).trim();
+        Component hover = s.getHoverName();
+        Kind kind = nextKinds.get(hover);
+        if (kind == null) {
+            kind = kinds.get(hover);
+            if (kind == null) kind = kind(hover);
+            nextKinds.put(hover, kind);
+        }
+        return kind.material() == null ? null : new MaterialValue(kind.material(), (long) s.getCount() * kind.each());
+    }
+
+    /** Called once a tick, after both counts: names not seen this tick are let go. */
+    private static void rollKinds() {
+        java.util.IdentityHashMap<Component, Kind> old = kinds;
+        kinds = nextKinds;
+        old.clear();
+        nextKinds = old;
+    }
+
+    private static Kind kind(Component hover) {
+        String name = Zealots.strip(hover.getString()).trim();
         String lower = name.toLowerCase(Locale.ROOT);
         if (lower.contains("refined ") || lower.contains("pickaxe") || lower.contains("helmet")
                 || lower.contains("chestplate") || lower.contains("leggings") || lower.contains("boots")) {
-            return null;
+            return NOT_MATERIAL;
         }
         String material = materialName(name);
-        if (material == null) return null;
+        if (material == null) return NOT_MATERIAL;
         long each = material.equals("Amethyst") ? amethystUnits(lower)
                 : lower.contains("enchanted ") ? 160L : 1L;
-        return new MaterialValue(material, (long) s.getCount() * each);
+        return new Kind(material, each);
     }
 
     private static long amethystUnits(String lower) {
@@ -586,7 +618,7 @@ public final class MiningSession {
             mined.sort(java.util.Comparator.comparingLong(MiningItem::coins).reversed().thenComparing(MiningItem::name));
             for (MiningItem item : mined.stream().limit(compactList ? 5 : Long.MAX_VALUE).toList()) {
                 String label = item.name().equals("Void Fragment") ? "§5◇ Void Fragment"
-                        : item.name().equals("Amethyst") ? "§d◇ Amethyst" : "§f◇ " + shortMaterial(item.name());
+                        : item.name().equals("Amethyst") ? "§d◇ Amethyst" : "◇ " + shortMaterial(item.name());
                 rows.add(new HudCard.Row(label, item.amount() + " §8· §7" + coinAmount(item.coins()), Theme.text()));
             }
         }
@@ -594,8 +626,9 @@ public final class MiningSession {
         if (profitEstimate) {
             // Use every mined material and fragment, even when the visible list is
             // compact or a row is disabled. Sold items are already part of this value.
-            rows.add(new HudCard.Row("§6Profit", coinAmount(profit) + " coins", Theme.pos()));
-            rows.add(new HudCard.Row("§6Profit/h", rate(profit, shownMs), Theme.pos()));
+            // Labels stay label-grey like every other row; the green value already says "money in".
+            rows.add(new HudCard.Row("Profit", coinAmount(profit) + " coins", Theme.pos()));
+            rows.add(new HudCard.Row("Profit/h", rate(profit, shownMs), Theme.pos()));
         } else if (coins > 0) {
             rows.add(new HudCard.Row("Sold", coinAmount(coins) + " coins", Theme.pos()));
             rows.add(new HudCard.Row("Sold/h", rate(coins, shownMs), Theme.pos()));
@@ -682,13 +715,13 @@ public final class MiningSession {
 
     private static long value(String material, long raw) {
         if (material.equalsIgnoreCase("Amethyst")) {
-            // Sale evidence on 2026-10-20: Fine/Flawless have the same raw-unit
+            // NPC sales confirmed on 2026-11-21 after the 40% reduction. Fine/Flawless have the same raw-unit
             // value, but unfinished Flawed and Rough sell for less. The tracker
             // stores raw-equivalent gains so compactor moves stay neutral.
             long remainder = raw % AMETHYST_FINE;
-            return raw / AMETHYST_FINE * 1_305_600L
-                    + remainder / AMETHYST_FLAWED * 8_160L
-                    + Math.round(remainder % AMETHYST_FLAWED * 50.4);
+            return raw / AMETHYST_FINE * 783_360L
+                    + remainder / AMETHYST_FLAWED * 4_896L
+                    + Math.round(remainder % AMETHYST_FLAWED * 30.24);
         }
         return raw * price(material);
     }

@@ -26,6 +26,7 @@ final class ColorPicker {
     private static final int SQ = 120, SQ_H = 81, CELL = 3;   // the square and its cell
     private static final int BAR = 10;                          // hue bar width
     private static final int FIELD_W = 66;
+    private final Draw.Caret caret = new Draw.Caret();
     private static final int[] HUE_BAR = new int[SQ_H];
     static {
         for (int cy = 0; cy < SQ_H; cy++) HUE_BAR[cy] = 0xFF000000 | Mth.hsvToRgb(cy / (float) (SQ_H - 1), 1f, 1f);
@@ -107,12 +108,14 @@ final class ColorPicker {
         }
 
         // saturation across, value down
-        int[] colours = spectrum();
-        for (int cy = 0; cy < SQ_H; cy += CELL) {
-            g.nextStratum();
-            for (int cx = 0; cx < SQ; cx += CELL) {
-                Draw.rect(g, sqX() + cx, sqY() + cy, CELL, CELL, colours[(cy / CELL) * (SQ / CELL) + cx / CELL]);
-            }
+        // One vertical gradient per pixel column, full value at the top to black at the
+        // foot. HSV value scales RGB linearly, so a linear gradient is exact, and it is
+        // 120 fills in one stratum where the 3px cells were 1,080 fills across 27 strata.
+        // fillGradient is the one call here beyond fill/text; it is plain vertex colour.
+        int[] tops = columnTops();
+        g.nextStratum();
+        for (int cx = 0; cx < SQ; cx++) {
+            g.fillGradient(sqX() + cx, sqY(), sqX() + cx + 1, sqY() + SQ_H, tops[cx], 0xFF000000);
         }
         g.nextStratum();
         for (int cy = 0; cy < SQ_H; cy++) {
@@ -130,7 +133,7 @@ final class ColorPicker {
         // hex field
         int value = setting.get().getAsInt();
         boolean chroma = value == Setting.Color.CHROMA;
-        String text = typing ? "#" + hex + (System.currentTimeMillis() / 500 % 2 == 0 ? "_" : "")
+        String text = typing ? "#" + hex + (caret.on(hex, hex.length()) ? "_" : "")
                 : chroma ? "chroma" : Setting.Color.hex(value);
         Draw.roundedOutline(g, fieldX(), fieldY(), FIELD_W, 20, Theme.RADIUS - 2,
                 typing ? Theme.accent() : Theme.line(), Theme.bg());
@@ -143,6 +146,16 @@ final class ColorPicker {
                 chroma ? live : hov ? Theme.hover() : Theme.surface());
         Draw.textCentered(g, font, "Chroma", fieldX() + FIELD_W / 2, chromaY() + 6,
                 chroma ? Theme.bg() : Theme.text());
+    }
+
+    private final int[] columnTops = new int[SQ];
+    private float columnHue = Float.NaN;
+
+    private int[] columnTops() {
+        if (Float.floatToIntBits(columnHue) == Float.floatToIntBits(hue)) return columnTops;
+        for (int cx = 0; cx < SQ; cx++) columnTops[cx] = 0xFF000000 | Mth.hsvToRgb(hue, cx / (float) (SQ - 1), 1f);
+        columnHue = hue;
+        return columnTops;
     }
 
     private int[] spectrum() {

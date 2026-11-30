@@ -1,5 +1,12 @@
 accessWidener	v2	official
 
+# Necron Timer reads the server's Shielded / damage Necron wording. Dialogue can
+# estimate the opening, but cannot confirm that the boss has actually lost its shield.
+accessible field net/minecraft/client/gui/components/BossHealthOverlay events Ljava/util/Map;
+
+# Drop Alerts dismisses only its own activation when disabled or handed over to a server popup.
+accessible field net/minecraft/client/renderer/GameRenderer screenEffectRenderer Lnet/minecraft/client/renderer/ScreenEffectRenderer;
+
 # Storage Preview has to know where a container screen's slots sit on screen and
 # which one the mouse is over. All three are protected on AbstractContainerScreen and
 # Fabric API exposes no accessor for them. Widened rather than mixed in: a mixin would
@@ -51,3 +58,12 @@ accessible	field	net/minecraft/client/gui/Gui	overlayMessageTime	I
 # Key Alerts reads the item an item_display shows, to tell a floating Wither or Blood Key
 # from any other display. The getter is private and there is no public one.
 accessible	method	net/minecraft/world/entity/Display$ItemDisplay	getItemStack	()Lnet/minecraft/world/item/ItemStack;
+
+# A coloured enchant glint needs a buffer of its own, as the vanilla glints have, or a
+# batching renderer draws it before the item it has to match the depth of.
+accessible	field	net/minecraft/client/renderer/MultiBufferSource$BufferSource	fixedBuffers	Ljava/util/SequencedMap;
+
+# Drop scenes place a 3D item model (a picture-in-picture state) in the GUI at the scene's
+# layer. Vanilla adds those only for its own kinds (entities, skins, books); the state list
+# itself is not exposed.
+accessible field net/minecraft/client/gui/GuiGraphicsExtractor guiRenderState Lnet/minecraft/client/renderer/state/gui/GuiRenderState;

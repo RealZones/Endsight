@@ -38,8 +38,8 @@ public final class QuizLogic {
     /** "1/3 Which Wither Lord ..." - the old room's counter, still stripped from saved books. */
     private static final Pattern NUMBERED = Pattern.compile("^(\\d+)\\s*/\\s*(\\d+)\\s*(.*)$");
     private static final Pattern HEADER = Pattern.compile("^Question #(\\d+)$");
-    /** "ⓐ Wendell" in chat, "ⓐ Wendell." on the label over its block. */
-    private static final Pattern CIRCLED = Pattern.compile("^[ⓐ-ⓩ]\\s*(.+)$");
+    /** Circled, bracketed and punctuated slot markers occur in chat and world labels. */
+    private static final Pattern CIRCLED = Pattern.compile("^(?:[ⓐⓑⓒⒶⒷⒸ]|\\[[a-cA-C]\\]|\\([a-cA-C]\\)|[a-cA-C][).])\\s*(.+)$");
 
     /**
      * Strip the colour codes and the decoration, so the same question recognises itself
@@ -86,25 +86,28 @@ public final class QuizLogic {
 
     /** The live option a stored answer names; an old lettered answer finds its bare option. */
     public static String resolve(String stored, List<String> options) {
-        if (stored == null || options == null || options.contains(stored)) return stored;
-        // "A|B": a question whose right answer depends on which options are shown (the Spider's
-        // Den outsider is Wither Skeleton against one pair, Night Spider against another).
-        if (stored.indexOf('|') > 0) {
-            for (String one : stored.split(java.util.regex.Pattern.quote("|"))) {
-                String found = resolve(one.strip(), options);
-                if (options.contains(found)) return found;
+        if (stored == null || options == null || options.isEmpty()) return stored;
+        String found = null;
+        for (String value : stored.split(java.util.regex.Pattern.quote("|"))) {
+            String candidate = value.strip();
+            String normalized = normalize(candidate);
+            boolean exact = options.stream().anyMatch(o -> normalize(o).equals(normalized));
+            String key = exact ? normalized : normalize(option(candidate));
+            for (String offered : options) if (normalize(offered).equals(key)) {
+                // Several known variants on the same screen need a real ruling,
+                // rather than whichever happened to be first in the answer book.
+                if (found != null && !found.equals(offered)) return null;
+                found = offered;
             }
-            return stored;
         }
-        String bare = option(stored);
-        return options.contains(bare) ? bare : stored;
+        return found == null ? stored : found;
     }
 
     /** Whether a recorded wrong answer rules out this option, lettered or not. */
     static boolean rulesOut(String excluded, String option) {
-        if (excluded.equals(option)) return true;
+        if (normalize(excluded).equals(normalize(option))) return true;
         String bare = option(excluded);
-        return !bare.equals(excluded) && bare.equals(option);
+        return !bare.equals(excluded) && normalize(bare).equals(normalize(option));
     }
 
     /**
@@ -149,7 +152,11 @@ public final class QuizLogic {
                 this.text = text;
                 return false;
             }
-            if (!lettered(text)) return false;
+            if (!lettered(text)) {
+                // A long question may wrap before the first option arrives.
+                if (options.isEmpty() && !this.text.endsWith("?") && !text.startsWith("[")) this.text += " " + text;
+                return false;
+            }
             options.add(option(text));
             if (options.size() < 3) return false;
             open = false;
@@ -260,13 +267,33 @@ public final class QuizLogic {
          * exactly one survives; two left is still a guess, and a guess costs a reset.
          */
         public String deduce(String question, java.util.List<String> options) {
-            String known = resolve(answer(question), options);
-            if (options == null || options.isEmpty()) return known;
-            if (known != null && options.contains(known)) return known;
+            if (options == null || options.isEmpty()) return answer(question);
+            java.util.List<String> left = available(question, options);
+            String known = known(question, left);
+            return known != null ? known : left.size() == 1 ? left.get(0) : null;
+        }
+
+        public boolean byElimination(String question, java.util.List<String> options) {
+            if (options == null) return false;
+            java.util.List<String> left = available(question, options);
+            return left.size() == 1 && known(question, left) == null;
+        }
+
+        private java.util.List<String> available(String question, java.util.List<String> options) {
             java.util.Set<String> out = excluded(question);
-            java.util.List<String> left = options.stream()
+            return options.stream()
                     .filter(o -> out.stream().noneMatch(e -> rulesOut(e, o))).toList();
-            return left.size() == 1 ? left.get(0) : null;
+        }
+
+        private String known(String question, java.util.List<String> left) {
+            String key = normalize(question);
+            String local = resolve(answers.get(key), left);
+            if (local != null && left.contains(local)) return local;
+            String bundled = resolve(defaults.get(key), left);
+            if (bundled != null && left.contains(bundled)) return bundled;
+            String family = resolve(QuizAnswers.candidates(question), left);
+            if (family != null && left.contains(family)) return family;
+            return null;
         }
 
         public int size() {

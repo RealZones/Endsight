@@ -30,12 +30,16 @@ public final class BloodRoom {
 
     private static boolean enabled = true, countdown = true, rushMessage = true, fullRunMessage = true;
     private static long openedAt;
+    private static boolean spawnPrediction = true;
+    private static String introText = "";
 
     private BloodRoom() { }
 
     public static Module module() {
         return new Module(ID, "Blood Room", "Counts down the Watcher's intro to the first real spawn.",
                 "Dungeons", () -> enabled, value -> { enabled = value; if (!value) reset(); }, List.of(
+                new Setting.Toggle("Spawn prediction", "Landing marker and approximate countdown for a visible skull flight.",
+                        () -> spawnPrediction, value -> spawnPrediction = value),
                 new Setting.Toggle("Timer", "Show the countdown on screen while the Watcher talks.",
                         () -> countdown, value -> countdown = value),
                 new Setting.Toggle("Blood Rush PB", "Chat time from dungeon start to the blood door, with a PB per floor.",
@@ -46,6 +50,7 @@ public final class BloodRoom {
     }
 
     public static void init() {
+        BloodSpawn.init(() -> enabled && spawnPrediction);
         BloodRush.init(() -> enabled && rushMessage, () -> enabled && fullRunMessage);
         ClientTickEvents.END_CLIENT_TICK.register(BloodRoom::tick);
         ClientPlayConnectionEvents.JOIN.register((handler, sender, client) -> reset());
@@ -78,7 +83,7 @@ public final class BloodRoom {
         HudLayout.register(ID, "Blood Room", .5f, .36f, (g, font, x, y, sample) -> {
             double left = sample ? 4.2 : remaining() / 1000.0;
             if (!sample && left <= 0) return new int[]{0, 0};
-            String text = String.format("%.1fs", left);
+            String text = sample ? "4.2s" : introText;
             // HudLayout measures with null graphics before rendering, including in the editor.
             if (g != null) g.text(font, text, x, y, left <= 3 ? Theme.neg() : Theme.text(), true);
             return new int[]{font.width(text), 9};
@@ -101,10 +106,13 @@ public final class BloodRoom {
     private static void tick(Minecraft mc) {
         if (openedAt == 0) return;
         if (mc.level == null || !DungeonContext.active()) { reset(); return; }
+        long tenths = (remaining() + 99) / 100;
+        introText = tenths / 10 + "." + tenths % 10 + "s";
         if (System.currentTimeMillis() - openedAt > BloodRoomLogic.expected() + 30_000) reset();
     }
 
     private static void reset() {
         openedAt = 0;
+        introText = "";
     }
 }

@@ -36,6 +36,11 @@ public final class DungeonContextChecks {
         yes(!state.activeAt(world, 73_001), "world change clears run");
         state.clear();
         yes(!state.activeAt(null, 73_002), "disconnect clears run");
+        yes(DungeonContext.startsRun("Dungeon starts in 1 second."), "singular countdown resets a reused dungeon world");
+        yes(DungeonContext.startsRun("Dungeon starts in 5 seconds."), "plural countdown resets a reused dungeon world");
+        yes(DungeonContext.startsRun("Generating Floor I..."), "generation clears the last run before new pixels arrive");
+        yes(DungeonContext.startsRun("You are playing as Mage [Lvl 13]."), "class assignment starts the actual run");
+        yes(!DungeonContext.startsRun("[MVP+] Someone: Dungeon starts in 1 second."), "player pastes cannot reset a run");
         System.out.println("Dungeon context checks passed: " + checks);
     }
     private static void yes(boolean value, String reason) {

@@ -15,6 +15,7 @@ import com.endsight.ui.Theme;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientEntityEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.message.v1.ClientReceiveMessageEvents;
+import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.fabricmc.fabric.api.client.screen.v1.ScreenEvents;
 import net.fabricmc.fabric.api.event.player.AttackEntityCallback;
@@ -32,6 +33,8 @@ import net.minecraft.world.InteractionResult;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.projectile.arrow.AbstractArrow;
+import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 
 import java.util.ArrayList;
@@ -73,6 +76,14 @@ import java.util.Set;
  * The Giant's Sword is the other way round: it says nothing on the click and "You hear
  * something falling from the sky." when the cast lands, so that line is its trigger.
  *
+ * Hyperion confirms Wither Impact with a mana-spend action bar followed by a server
+ * teleport. Its short blast zone is centred on that landing point; a refused click
+ * produces no blast, and a repeated action bar alone proves no new cast.
+ * Astral Rift instead waits one second at the targeted block. Its cast stays subject
+ * to cooldown and mana refusals, and cannot explain deaths before that collapse.
+ *
+ * The Death Bow is judged by its arrows rather than its clicks; see {@link BowShots}.
+ *
  * A death is counted when it follows one of those closely enough in time and space
  * that nothing else explains it. The windows are short on purpose; someone else's kill
  * landing in the same spot in the same moment is possible, but rare enough not to move
@@ -82,6 +93,8 @@ import java.util.Set;
  * unloading forty blocks away is you walking off, not it dying.
  */
 public final class ZealotTracker {
+    /** Where this tracker prices items you have not priced yourself; see NpcPrices.MARKET_MODES. */
+    private static String prices = "Median";
 
     private ZealotTracker() {
     }
@@ -140,6 +153,20 @@ public final class ZealotTracker {
      */
     private static final double IMPACT = 10.0;
     private static final long IMPACT_MS = 3_000;
+    // Wither Impact hits around the server's teleport destination, not along your aim.
+    // The half-block margin allows for client interpolation at the nine-block edge.
+    private static final double WITHER_RADIUS = 9.5;
+    private static final long WITHER_MS = 350;
+    private static final long WITHER_USE_MS = 1_500;
+    private static final long WITHER_POSITION_MS = 100;
+    private static final Pattern WITHER_CAST = Pattern.compile("(?:^|\\s)-[\\d,.]+ Mana \\(Wither Impact\\)(?:\\s|$)");
+    private static long witherUsedAt;
+    private static long witherConfirmedAt;
+    private static final double RIFT_RANGE = 20.0;
+    private static final double RIFT_RADIUS = 8.5;
+    private static final long RIFT_DELAY_MS = 1_000;
+    // Leave room for the server round trip after the collapse, not the whole cooldown.
+    private static final long RIFT_MS = RIFT_DELAY_MS + 750;
     private static final double PICK_RANGE = 30.0;
     /** A removal closer than this is a death, not you leaving. */
     private static final double DEATH_RANGE = 24.0;
@@ -180,6 +207,7 @@ public final class ZealotTracker {
         final Vec3 from, to;
         final double radius;
         final long window;
+        final long delay;
         final boolean chains;
         int targetId;
         int left;
@@ -187,6 +215,10 @@ public final class ZealotTracker {
         long lastAt;
 
         Strike(long at, Vec3 from, Vec3 to, double radius, long window, int targetId, int left, boolean chains) {
+            this(at, from, to, radius, window, targetId, left, chains, 0);
+        }
+
+        Strike(long at, Vec3 from, Vec3 to, double radius, long window, int targetId, int left, boolean chains, long delay) {
             this.at = at;
             this.from = from;
             this.to = to;
@@ -195,11 +227,12 @@ public final class ZealotTracker {
             this.targetId = targetId;
             this.left = left;
             this.chains = chains;
+            this.delay = delay;
         }
 
         /** How well this strike explains a death there and then: a distance, or NaN for not at all. */
         double explains(int id, Vec3 p, long now) {
-            if (left <= 0) return Double.NaN;
+            if (left <= 0 || now < at + delay || now - at > window) return Double.NaN;
             if (last != null) {
                 if (now - lastAt > BOUNCE_MS) return Double.NaN;
                 double d = p.distanceTo(last);
@@ -240,13 +273,16 @@ public final class ZealotTracker {
     private static final Set<Integer> counted = new LinkedHashSet<>();
     /** The last scythe click, until the server has had its say about it. */
     private static Strike provisional;
+    private static final BowShots bow = new BowShots();
 
     public static Module module() {
         return new Module("zealot.tracker", "Zealot Tracker",
                 "Zealot kills and drops, with session profit and profit per hour.", "Trackers",
                 () -> enabled, v -> enabled = v,
                 List.of(
-                        new Setting.Action("Drop prices", "Set each item's value. Golden Eyes and Rift Passes default to 50M each.",
+                        new Setting.Choice("Prices", "Market price for items you have not priced yourself.",
+                        com.endsight.qol.NpcPrices.MARKET_MODES, () -> prices, v -> prices = v),
+                        new Setting.Action("Drop prices", "Your own price for an item; it beats the market.",
                                 "Edit", DropPricesScreen::openZealot),
                         new Setting.Toggle("Learn drop sale prices", "Use your sale value when no custom price is set; shared with Slayer trackers.",
                                 NpcPrices::learning, NpcPrices::learning),
@@ -258,6 +294,7 @@ public final class ZealotTracker {
     }
 
     private static void resetSession() {
+        clearStrikes();
         kills = 0;
         sinceSpecial = 0;
         eyes = 0;
@@ -275,7 +312,9 @@ public final class ZealotTracker {
 
     public static void init() {
         AttackEntityCallback.EVENT.register((player, level, hand, entity, hit) -> {
-            if (enabled && Zealots.isTracked(entity)) {
+            // A left click with the Death Bow fires it, so the arrow answers for the kill. A
+            // swing's open sweep zone on top would credit whatever else died around you.
+            if (counting() && counts(entity) && !Zealots.holdingDeathBow(player)) {
                 Vec3 at = entity.position();
                 strikes.add(new Strike(System.currentTimeMillis(), at, at, SWEEP, SWEEP_MS, entity.getId(), Integer.MAX_VALUE, false));
             }
@@ -284,27 +323,49 @@ public final class ZealotTracker {
         UseItemCallback.EVENT.register((player, level, hand) -> {
             // Main hand only: vanilla tries the off hand too when the main hand passes,
             // which would make every click two strikes.
-            if (enabled && hand == InteractionHand.MAIN_HAND) {
-                int roses = Zealots.roses(player);
-                if (Zealots.holdingScythe(player)) provisional = bolt(player, BOLT, BOLT_MS, Integer.MAX_VALUE, false);
-                else if (roses > 0) provisional = roses(player, roses);
+            if (counting() && hand == InteractionHand.MAIN_HAND) {
+                boolean hyperion = Zealots.holdingHyperion(player);
+                if (hyperion) {
+                    boolean sneaking = player.isShiftKeyDown();
+                    hyperionUse(sneaking, sneaking ? player.pick(RIFT_RANGE, 1f, false) : null, System.currentTimeMillis());
+                }
+                else {
+                    provisional = null;
+                    provisionalRoses = List.of();
+                    witherUsedAt = 0;
+                    witherConfirmedAt = 0;
+                    int roses = Zealots.roses(player);
+                    if (Zealots.holdingScythe(player)) provisional = bolt(player, BOLT, BOLT_MS, Integer.MAX_VALUE, false);
+                    else if (roses > 0) provisional = roses(player, roses);
+                }
             }
             return InteractionResult.PASS;
         });
         ClientReceiveMessageEvents.GAME.register((message, overlay) -> {
-            if (!overlay && enabled) onLine(plain(message));
+            if (!overlay && counting() && com.endsight.Servers.active()) onLine(plain(message));
         });
-        // A line another module hid - Ability Spam folds the cooldown refusals - still
+        // A line another module hid - Chat Spam folds the cooldown refusals - still
         // has to reach the refusal check, or a hidden refusal leaves a dead click credited.
         ClientReceiveMessageEvents.GAME_CANCELED.register((message, overlay) -> {
-            if (!overlay && enabled) onLine(plain(message));
+            if (!overlay && counting() && com.endsight.Servers.active()) onLine(plain(message));
+        });
+        ClientEntityEvents.ENTITY_LOAD.register((entity, level) -> {
+            if (!counting() || !(entity instanceof AbstractArrow arrow)) return;
+            // Position decides; an owner only ever rules an arrow out, as servers may not send one.
+            if (arrow.getOwner() instanceof Player owner && owner != Minecraft.getInstance().player) return;
+            bow.arrow(arrow.position(), arrow.getDeltaMovement(), System.currentTimeMillis());
         });
         ClientEntityEvents.ENTITY_UNLOAD.register((entity, level) -> {
             Minecraft mc = Minecraft.getInstance();
-            if (!enabled || mc.player == null || !Zealots.isTracked(entity)) return;
-            if (entity.position().distanceTo(mc.player.position()) <= DEATH_RANGE) died(entity);
+            if (!counting() || mc.player == null || mc.level != level || !counts(entity)) return;
+            long now = System.currentTimeMillis();
+            // An arrow kills past the range where a removal alone means a death, so there the
+            // mob must also have been out of health. Walking away from one leaves it with some.
+            boolean shot = entity instanceof LivingEntity le && le.isDeadOrDying() && bow.active(now);
+            if (shot || canCountRemoval(entity.getId(), entity.position(), mc.player.position(), now)) died(entity);
         });
         ClientTickEvents.END_CLIENT_TICK.register(ZealotTracker::tick);
+        ClientPlayConnectionEvents.DISCONNECT.register((handler, mc) -> { clearStrikes(); counted.clear(); });
 
         ScreenEvents.AFTER_INIT.register((mc, screen, width, height) -> {
             if (!(screen instanceof AbstractContainerScreen<?>)) return;
@@ -325,7 +386,8 @@ public final class ZealotTracker {
         if (DragonTimer.isPlayerChat(line)) return;
         if (recordSpecialSpawn(line, System.currentTimeMillis())) {
             touch();
-        } else if (line.startsWith(COOLDOWN)) {
+        } else if (line.startsWith(COOLDOWN) || line.equals("OOPS! You don't have enough mana!")) {
+            refuseWither();
             // The click the server just refused did not fire. Withdrawn, so nothing that
             // dies in front of you in the next three seconds gets pinned on it.
             if (provisional != null && System.currentTimeMillis() - provisional.at() <= REFUSE_MS) {
@@ -504,12 +566,97 @@ public final class ZealotTracker {
 
     // ── counting ──────────────────────────────────────────────────────────────
 
+    static void hyperionUse(boolean sneaking, HitResult target, long now) {
+        // A refusal belongs to the latest use, even when it switches abilities;
+        // it must not withdraw an earlier accepted Rift.
+        provisional = null;
+        provisionalRoses = List.of();
+        if (sneaking) riftUse(target, now);
+        else witherUse(now);
+    }
+
+    private static void riftUse(HitResult target, long now) {
+        if (target == null || target.getType() != HitResult.Type.BLOCK) return;
+        Vec3 impact = target.getLocation();
+        provisional = new Strike(now, impact, impact, RIFT_RADIUS, RIFT_MS, -1, Integer.MAX_VALUE, false, RIFT_DELAY_MS);
+        strikes.add(provisional);
+    }
+
+    static boolean canCountRemoval(int id, Vec3 position, Vec3 player, long now) {
+        if (position.distanceTo(player) <= DEATH_RANGE) return true;
+        // A Rift can reach past the ordinary near-player removal limit, and still
+        // collapse after you move away. Only its active blast may extend that limit.
+        for (Strike strike : strikes) {
+            if (strike.delay > 0 && !Double.isNaN(strike.explains(id, position, now))) return true;
+        }
+        return false;
+    }
+
+    private static void clearStrikes() {
+        strikes.clear();
+        bow.clear();
+        provisional = null;
+        provisionalRoses = List.of();
+        witherUsedAt = 0;
+        witherConfirmedAt = 0;
+    }
+
+    static void witherUse(long now) {
+        witherUsedAt = now;
+    }
+
+    private static void refuseWither() {
+        witherConfirmedAt = 0;
+    }
+
+    /** A mana-spend acknowledgement is a cast; a click alone may be refused. */
+    public static void onActionBar(String text) {
+        if (enabled && com.endsight.Servers.active()) witherActionBar(Zealots.strip(text), System.currentTimeMillis());
+    }
+
+    static void witherActionBar(String text, long now) {
+        if (text == null || !text.contains("(Wither Impact)") || !WITHER_CAST.matcher(text).find()) return;
+        if (witherUsedAt == 0 || now < witherUsedAt || now - witherUsedAt > WITHER_USE_MS) return;
+        // A HUD refresh alone cannot create a blast. Require its accompanying teleport,
+        // while allowing replies to arrive in a burst rather than one per input callback.
+        witherConfirmedAt = now;
+    }
+
+    /** Called after vanilla applies the server position, before subsequent mob removals. */
+    public static void onPlayerPosition() {
+        Minecraft mc = Minecraft.getInstance();
+        if (enabled && com.endsight.Servers.active() && mc.player != null)
+            witherPosition(mc.player.position(), System.currentTimeMillis());
+    }
+
+    static void witherPosition(Vec3 destination, long now) {
+        if (witherConfirmedAt == 0) return;
+        long age = now - witherConfirmedAt;
+        witherConfirmedAt = 0;
+        if (age < 0 || age > WITHER_POSITION_MS) return;
+        strikes.add(new Strike(now, destination, destination, WITHER_RADIUS, WITHER_MS, -1, Integer.MAX_VALUE, false));
+    }
+
+    /**
+     * Whose kills to watch for. Goop Farming credits its Watchers and Defenders through this
+     * same attribution, so it runs while either card is on.
+     */
+    private static boolean counting() {
+        return enabled || GoopFarm.on();
+    }
+
+    /** A mob whose death is credited here: a zealot or bruiser, or a Rift Watcher or Defender. */
+    private static boolean counts(Entity e) {
+        return Zealots.isTracked(e) || Zealots.nestMob(e) != Zealots.NOT_NEST;
+    }
+
     private static void tick(Minecraft mc) {
-        if (!enabled || mc.level == null || mc.player == null) return;
+        if (!counting() || mc.level == null || mc.player == null) return;
         for (Entity e : mc.level.entitiesForRendering()) {
-            if (e instanceof LivingEntity le && le.isDeadOrDying() && Zealots.isTracked(e)) died(e);
+            if (e instanceof LivingEntity le && le.isDeadOrDying() && counts(e)) died(e);
         }
         long now = System.currentTimeMillis();
+        if (Zealots.holdingDeathBow(mc.player)) bow.stood(mc.player.position(), now);
         strikes.removeIf(s -> now - s.at() > s.window());
     }
 
@@ -527,7 +674,11 @@ public final class ZealotTracker {
             old.remove();
         }
         boolean mine = ours(e.getId(), e.position(), System.currentTimeMillis());
-        if (mine) {
+        if (!mine) return;
+        int nest = Zealots.nestMob(e);
+        if (nest != Zealots.NOT_NEST) {
+            GoopFarm.kill(nest);
+        } else if (enabled) {
             recordKill(e.getCustomName() != null && Zealots.strip(e.getCustomName().getString()).contains("Special Zealot"));
             touch();
         }
@@ -545,6 +696,7 @@ public final class ZealotTracker {
      * one that named this entity, else the nearest zone it fell inside.
      */
     private static boolean ours(int id, Vec3 at, long now) {
+        if (bow.active(now) && bow.explains(at, othersThan(id), now)) return true;
         Strike best = null;
         double bestD = Double.MAX_VALUE;
         for (Strike s : strikes) {
@@ -558,6 +710,16 @@ public final class ZealotTracker {
         if (best == null) return false;
         best.spend(at, now);
         return true;
+    }
+
+    private static List<Vec3> othersThan(int id) {
+        List<Vec3> others = new ArrayList<>();
+        Minecraft mc = Minecraft.getInstance();
+        if (mc.level == null) return others;
+        for (Entity e : mc.level.entitiesForRendering()) {
+            if (e.getId() != id && counts(e)) others.add(e.position());
+        }
+        return others;
     }
 
     // ── session clock, same rules as the slayer tracker ───────────────────────
@@ -677,7 +839,7 @@ public final class ZealotTracker {
     static long profitValue(int[] counts) {
         long total = 0;
         for (int i = 0; i < Math.min(counts.length, NpcPrices.ZEALOT_PROFIT_ITEMS.size()); i++) {
-            long value = NpcPrices.value(NpcPrices.ZEALOT_PROFIT_ITEMS.get(i), counts[i]);
+            long value = NpcPrices.value(NpcPrices.ZEALOT_PROFIT_ITEMS.get(i), counts[i], prices);
             total = value > Long.MAX_VALUE - total ? Long.MAX_VALUE : total + value;
         }
         return total;
@@ -685,7 +847,7 @@ public final class ZealotTracker {
 
     static boolean missingPrices(int[] counts) {
         for (int i = 0; i < Math.min(counts.length, NpcPrices.ZEALOT_PROFIT_ITEMS.size()); i++)
-            if (counts[i] > 0 && NpcPrices.priceInfo(NpcPrices.ZEALOT_PROFIT_ITEMS.get(i)) == null) return true;
+            if (counts[i] > 0 && NpcPrices.priceInfo(NpcPrices.ZEALOT_PROFIT_ITEMS.get(i), prices) == null) return true;
         return false;
     }
 
@@ -702,9 +864,9 @@ public final class ZealotTracker {
             if (counts[i] <= 0) continue;
             any = true;
             String item = NpcPrices.ZEALOT_PROFIT_ITEMS.get(i);
-            var price = NpcPrices.priceInfo(item);
+            var price = NpcPrices.priceInfo(item, prices);
             lines.add("§7" + item + " §f×" + number(counts[i]) + " §8· §f"
-                    + (price == null ? "?" : coins(NpcPrices.value(item, counts[i]))));
+                    + (price == null ? "?" : coins(NpcPrices.value(item, counts[i], prices))));
             lines.add("§8  " + (price == null ? "Set a price in Drop prices" : coins(price.coins()) + "/each"));
         }
         if (!any) lines.add("§7No drops counted yet");

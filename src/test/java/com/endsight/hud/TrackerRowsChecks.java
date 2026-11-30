@@ -168,7 +168,7 @@ public final class TrackerRowsChecks {
         Object compact = call(MiningSession.class, "hudRows", new Class<?>[]{boolean.class}, false);
         equal(((List<?>) compact).size(), 3);
         put(VoidFragments.class, "found", 2L);
-        yes(!row(compact, "§6Profit").value().equals(row(call(MiningSession.class, "hudRows", new Class<?>[]{boolean.class}, false), "§6Profit").value()),
+        yes(!row(compact, "Profit").value().equals(row(call(MiningSession.class, "hudRows", new Class<?>[]{boolean.class}, false), "Profit").value()),
                 "fragment change kept old profit");
         call(MiningSession.class, "reset", new Class<?>[]{});
         equal(row(call(MiningSession.class, "hudRows", new Class<?>[]{boolean.class}, false), "Time mined").value(), "0s");
@@ -192,7 +192,7 @@ public final class TrackerRowsChecks {
         known[1] = true;
         equal(row(call(PowderTracker.class, "hudRows", new Class<?>[]{boolean.class, boolean.class}, false, true), "§dVoid session").value(), "+0");
         put(PowderTracker.class, "activeMs", 0L);
-        equal(row(call(PowderTracker.class, "hudRows", new Class<?>[]{boolean.class, boolean.class}, false, true), "Ender/h").value(), "§b—");
+        equal(row(call(PowderTracker.class, "hudRows", new Class<?>[]{boolean.class, boolean.class}, false, true), "Ender/h").value(), "—");
         Object sample = call(PowderTracker.class, "hudRows", new Class<?>[]{boolean.class, boolean.class}, true, true);
         yes(sample != call(PowderTracker.class, "hudRows", new Class<?>[]{boolean.class, boolean.class}, false, false), "powder sample/paused cache was shared");
         Object fuel = call(PowderTracker.class, "fuelText", new Class<?>[]{long.class, long.class}, 2_776L, 3_000L);
@@ -276,7 +276,9 @@ public final class TrackerRowsChecks {
     }
 
     private static HudCard.Row row(Object rows, String label) {
-        return ((List<?>) rows).stream().map(HudCard.Row.class::cast).filter(row -> row.label().equals(label)).findFirst()
+        // Cache behavior follows visible labels, regardless of where a color reset sits.
+        String wanted=label.replaceAll("§.", "");
+        return ((List<?>) rows).stream().map(HudCard.Row.class::cast).filter(row -> row.label().replaceAll("§.", "").equals(wanted)).findFirst()
                 .orElseThrow(() -> new AssertionError("missing row " + label + ": " + rows));
     }
 

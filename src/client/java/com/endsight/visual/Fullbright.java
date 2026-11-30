@@ -18,7 +18,7 @@ public final class Fullbright {
     private static boolean enabled = false;
 
     public static boolean on() {
-        return enabled;
+        return enabled && com.endsight.Servers.active();
     }
 
     public static Module module() {

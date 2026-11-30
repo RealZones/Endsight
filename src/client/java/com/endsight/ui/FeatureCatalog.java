@@ -28,6 +28,7 @@ public final class FeatureCatalog {
         c.single("slayer.boss", "Slayers", "Voidgloom Helper", "Shield hits, boss health and phase cues.");
         c.group("page.spawnMarkers", "Spawn markers", "Slayer spawn marker and Revenant tiles.", "Slayers", "slayer.spawnMarker", "slayer.revenantTiles");
         c.single("zealot.tracker", "The End");
+        c.single("tracker.goopFarm", "The End");
         c.single("dragon.bossdrops", "The End");
         c.group("page.dragonTools", "Dragon tools", "Dragon timer, dragon-only hitboxes and placed-eye protection.", "The End", "dragon.timer", "dragon.hitboxes", "qol.eyeguard");
         c.group("page.bossIndicators", "Boss indicators", "Golem stage and Protector/Warden beacons.", "The End", "dragon.protector", "visual.beacon");
@@ -42,24 +43,35 @@ public final class FeatureCatalog {
                 "dungeon.threeWeirdos", "dungeon.ticTacToe", "dungeon.quiz", "dungeon.icePath", "dungeon.iceFill",
                 "dungeon.creeperBeams");
         c.single("dungeon.bloodRoom", "Dungeons");
+        c.single("dungeon.doors", "Dungeons");
+        c.single("dungeon.session", "Dungeons");
+        c.single("dungeon.livid", "Dungeons");
+        c.single("dungeon.essenceShop", "Dungeons");
         c.single("dungeon.terminals", "Dungeons");
         c.group("page.miningTracking", "Mining tracking", "Mining session, powder gains and rates.", "Mining", "mining.session", "mining.powder");
         c.single("storage.forge", "Mining");
         c.group("page.previews", "Inventory previews", "Live PV editing, remembered storage pages, item search and inventory HUD.", "Inventory", "storage.preview", "hud.inventoryPreview");
         c.single("storage.recipes", "Inventory");
+        // Its own "Visual" category held this one entry; it is an item-look tool, so it sits
+        // with Item appearance rather than as a column of one.
+        c.single(com.endsight.custom.Customize.ID, "Inventory");
         c.group("page.itemAppearance", "Item appearance", "Rarity outlines and glass inventory backgrounds.", "Inventory", "visual.rarity", "visual.inventoryGlass");
         c.group("page.itemProtection", "Item protection", "Slot locking and armor-swap protection.", "Inventory", "qol.slotLock", "qol.armorguard");
         c.single("qol.lootChat", "Chat");
         c.single("qol.abilityspam", "Chat");
         c.single("qol.copychat", "Chat");
         c.group("page.playerHud", "Player HUD", "Armor, pet, server stats and ability cooldowns.", "General", "hud.armor", "hud.activePet", "hud.stats", "visual.cooldowns");
-        c.group("page.worldAppearance", "World appearance", "Lighting and explosion clouds.", "General", "visual.fullbright", "visual.explosionParticles");
+        c.group("page.worldAppearance", "World appearance", "Lighting, fog and explosion clouds.", "General", "visual.fullbright", "visual.noFog", "visual.explosionParticles");
         c.group("page.camera", "Camera", "Your third-person view, how it looks, and free look.", "General", "visual.camera", "visual.perspective");
         c.single("qol.damage", "General");
         c.single("qol.autoclicker", "General");
         c.single("visual.etherwarp", "General");
         c.single("visual.animations", "General");
-        c.group("page.notifications", "Notifications", "Gameplay and loot alerts, independently controlled.", "General", "alerts", "dragon.loot");
+        c.single("visual.noItemReset", "General");
+        // Drop Alerts has its own row. Folded into Notifications, it took searching to find,
+        // and it is the one people open most often to change a price or a name rule.
+        c.single("dragon.loot", "General");
+        c.single("alerts", "General", "Notifications", "Gameplay alerts, each on its own switch.");
         c.group("page.commands", "Commands & menu", "Command keybinds and menu shortcuts.", "General", "qol.commands", "qol.hotdButton");
         c.single("social.discord", "General");
         c.covered.add("visual.tweaks"); // Its independent controls now have their activity-specific homes.

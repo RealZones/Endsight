@@ -8,15 +8,18 @@ public final class MiningProfitChecks {
     private static int checks;
 
     public static void main(String[] args) throws Exception {
-        equal(MiningSession.profitValue(Map.of("Amethyst", 6_400L), 0), 1_305_600L);
-        equal(MiningSession.profitValue(Map.of("Amethyst", 512_000L), 0), 104_448_000L);
-        equal(MiningSession.profitValue(Map.of("Amethyst", 80L), 0), 8_160L);
-        equal(MiningSession.profitValue(Map.of("Amethyst", 1L), 0), 50L);
-        equal(MiningSession.profitValue(Map.of("Amethyst", 5L), 0), 252L);
-        equal(MiningSession.profitValue(Map.of("Amethyst", 6_400L + 80 + 5), 0), 1_314_012L);
-        equal(MiningSession.profitValue(Map.of("Amethyst", 79L), 0), 3_982L);
-        equal(MiningSession.profitValue(Map.of("Amethyst", 6_399L), 0), 648_622L);
-        equal(MiningSession.profitValue(Map.of("Amethyst", 3 * 6_400L), 1), 83_916_800L);
+        // Direct NPC receipts: 26 Fine = 20,367,360; 64 Flawed = 313,344.
+        equal(MiningSession.profitValue(Map.of("Amethyst", 6_400L), 0), 783_360L);
+        equal(MiningSession.profitValue(Map.of("Amethyst", 512_000L), 0), 62_668_800L);
+        equal(MiningSession.profitValue(Map.of("Amethyst", 80L), 0), 4_896L);
+        equal(MiningSession.profitValue(Map.of("Amethyst", 1L), 0), 30L);
+        equal(MiningSession.profitValue(Map.of("Amethyst", 5L), 0), 151L);
+        equal(MiningSession.profitValue(Map.of("Amethyst", 6_400L + 80 + 5), 0), 788_407L);
+        equal(MiningSession.profitValue(Map.of("Amethyst", 79L), 0), 2_389L);
+        equal(MiningSession.profitValue(Map.of("Amethyst", 6_399L), 0), 389_173L);
+        equal(MiningSession.profitValue(Map.of("Amethyst", 3 * 6_400L), 1), 82_350_080L);
+        equal(MiningSession.profitValue(Map.of("Amethyst", 26 * 6_400L), 0), 20_367_360L);
+        equal(MiningSession.profitValue(Map.of("Amethyst", 64 * 80L), 0), 313_344L);
         equal(MiningSession.profitValue(Map.of(), 2), 160_000_000L);
         equal(MiningSession.profitValue(Map.of("Obsidian", 160L, "End Stone", 100L), 0), 69_000L);
         equal(MiningSession.profitValue(Map.of("Amethyst", -1L), -1), 0L);
@@ -35,7 +38,7 @@ public final class MiningProfitChecks {
         equal(restored.fragments, 3L);
         equal(restored.activeMs, 90_000L);
         equal(restored.sold, 80_000_000L);
-        equal(MiningSession.profitValue(restored.materials, restored.fragments), 241_305_600L);
+        equal(MiningSession.profitValue(restored.materials, restored.fragments), 240_783_360L);
         Properties corrupt = new Properties();
         corrupt.setProperty("activeMs", "not a number");
         corrupt.setProperty("fragments", "-1");
@@ -65,6 +68,8 @@ public final class MiningProfitChecks {
         var sold = MiningSession.class.getDeclaredField("soldCoins");
         sold.setAccessible(true);
         equal(sold.get(null), 105_761_810L);
+        onLine.invoke(null, net.minecraft.network.chat.Component.literal("You sold 26x Fine Amethyst for 20,367,360 coins!"));
+        equal(sold.get(null), 126_129_170L);
         System.out.println(checks + " mining profit checks passed");
     }
 

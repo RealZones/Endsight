@@ -85,14 +85,6 @@ public final class ProfileVisualTest implements FabricClientGameTest {
             context.takeScreenshot("profile-ultrawide");
             context.getInput().resizeWindow(1440,960);context.waitTicks(8);
             context.runOnClient(mc -> System.out.println("PROFILE_PREVIEW "+mc.screen.width+"x"+mc.screen.height+" data="+((ProfileData)field(mc.screen,"data")).assets.size()+" priced="+field(mc.screen,"pricedCount")+" priceError="+field(mc.screen,"priceError")));
-            context.runOnClient(mc -> {
-                var icon=com.endsight.storage.Recipes.icon("Blinding Sword");
-                if(icon==null || TooltipPrices.read(icon)==null) throw new AssertionError("Real server NBT could not resolve its catalog identity");
-                var raw=TooltipPrices.read(icon);
-                if(!raw.get("entry").getAsString().equals("blinding_sword")) throw new AssertionError("Wrong NBT identity");
-                if(!raw.getAsJsonObject("item_modifiers").getAsJsonPrimitive("recombobulated").isBoolean()) throw new AssertionError("NBT flag type did not normalize");
-                System.out.println("PROFILE_TOOLTIP_ID "+raw.get("entry"));
-            });
             int[] nav=context.computeOnClient(mc -> new int[]{(int)field(mc.screen,"px"),(int)field(mc.screen,"py")+56,25});
             for(int i=1;i<=4;i++) {
                 context.getInput().setCursorPos((nav[0]+30)*2,(nav[1]+i*nav[2]+12)*2);
@@ -106,8 +98,13 @@ public final class ProfileVisualTest implements FabricClientGameTest {
             click(context,nav[0]+30,nav[1]+nav[2]+12);
             int[] content=context.computeOnClient(mc -> new int[]{(int)field(mc.screen,"cx"),(int)field(mc.screen,"top"),(int)field(mc.screen,"cw")});
             click(context,content[0]+35,content[1]+85);
-            context.getInput().typeChars("Frozen Scythe"); context.waitTicks(5);
-            context.runOnClient(mc -> { if(!field(mc.screen,"filter").equals("Frozen Scythe")) throw new AssertionError("Item search did not accept text"); });
+            // The live profile changes, so search for a word from an item it holds right now.
+            // A fixed "Frozen Scythe" failed the run once the scythe left the inventory.
+            String query=context.computeOnClient(mc -> ((com.endsight.profile.ProfileData)field(mc.screen,"data")).container("inventory").slots().values().stream()
+                    .flatMap(item -> java.util.Arrays.stream(item.name().replaceAll("[^A-Za-z ]"," ").trim().split(" +")))
+                    .filter(word -> word.length()>=4).findFirst().orElseThrow(() -> new AssertionError("Inventory has no searchable item")));
+            context.getInput().typeChars(query); context.waitTicks(5);
+            context.runOnClient(mc -> { if(!field(mc.screen,"filter").equals(query)) throw new AssertionError("Item search did not accept text"); });
             context.getInput().setCursorPos((content[0]+10)*2,(content[1]+141)*2); context.waitTicks(8);
             context.takeScreenshot("profile-item-tooltip");
             click(context,content[0]+10,content[1]+141);

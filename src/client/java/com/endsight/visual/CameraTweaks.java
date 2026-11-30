@@ -84,16 +84,17 @@ public final class CameraTweaks {
      * than replacing it: at 4 nothing changes, and a server's own distance still counts.
      */
     public static float distance(float vanilla) {
+        if (!com.endsight.Servers.active()) return vanilla;
         return vanilla * (float) distance / 4f;
     }
 
     public static boolean through() {
-        return through;
+        return through && com.endsight.Servers.active();
     }
 
     /** Blocks to lift the camera's starting point above the eyes, before it backs out. */
     public static double height() {
-        return height;
+        return com.endsight.Servers.active() ? height : 0;
     }
 
     /**
@@ -103,7 +104,7 @@ public final class CameraTweaks {
      * camera is where you aim, and a tilt would put the crosshair off your real look.
      */
     public static float tilt(float pitch) {
-        if (tilt == 0 || Minecraft.getInstance().options.getCameraType().isFirstPerson()) return pitch;
+        if (tilt == 0 || !com.endsight.Servers.active() || Minecraft.getInstance().options.getCameraType().isFirstPerson()) return pitch;
         return Math.clamp(pitch + (float) tilt, -90f, 90f);
     }
 
@@ -130,7 +131,7 @@ public final class CameraTweaks {
      * so its step jitters by a third.
      */
     public static float zoom(float target) {
-        if (smoothing <= 0) return target;
+        if (smoothing <= 0 || !com.endsight.Servers.active()) return target;
         long now = System.nanoTime();
         if (fresh) {
             shown = 0;                          // out of first person: slide out from the head
@@ -157,7 +158,7 @@ public final class CameraTweaks {
 
     /** Whether F5 should step past this view. First person is never skipped. */
     public static boolean skips(CameraType type) {
-        return type == CameraType.THIRD_PERSON_FRONT && views.equals("Skip front")
-                || type == CameraType.THIRD_PERSON_BACK && views.equals("Skip back");
+        return com.endsight.Servers.active() && (type == CameraType.THIRD_PERSON_FRONT && views.equals("Skip front")
+                || type == CameraType.THIRD_PERSON_BACK && views.equals("Skip back"));
     }
 }

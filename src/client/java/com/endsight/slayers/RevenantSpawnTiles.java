@@ -89,7 +89,7 @@ public final class RevenantSpawnTiles {
     public static void init() {
         load();
         ClientReceiveMessageEvents.GAME.register((message, overlay) -> {
-            if (overlay) return;
+            if (overlay || !com.endsight.Servers.active()) return;
             String line = Zealots.strip(message.getString()).trim();
             if (line.contains("NICE! SLAYER BOSS SLAIN")) {
                 endBoss();
@@ -332,14 +332,12 @@ public final class RevenantSpawnTiles {
     }
 
     private static void tracer(Minecraft mc, BlockPos p, double fade, double phase, float[] hsb) {
-        var camera = mc.gameRenderer.getMainCamera();
-        Vec3 eye = camera.position();
+        Vec3 eye = mc.gameRenderer.getMainCamera().position();
         Vec3 target = new Vec3(p.getX() + .5, p.getY() + 1.04, p.getZ() + .5);
         // Crypt boss tiles are often underfoot; the old 2.5-block near cull hid
         // the tracer on those spawns even though the burst and tile capture worked.
         if (eye.distanceToSqr(target) > 64 * 64) return;
-        var forward = camera.forwardVector();
-        Vec3 from = eye.add(forward.x() * .8, forward.y() * .8 - .45, forward.z() * .8);
+        Vec3 from = com.endsight.visual.Tracer.from(mc);
         int rgb = chroma(phase, 0, hsb);
         int alpha = (int) (190 * fade);
         Gizmos.line(from, target, ((alpha / 5) << 24) | rgb, 6f).setAlwaysOnTop();

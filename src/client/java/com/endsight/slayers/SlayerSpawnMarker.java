@@ -101,7 +101,7 @@ public final class SlayerSpawnMarker {
         // Only your own boss sends this line, so it needs no other gate: Crypts, Void
         // Sepulture or the Rift, a warning is a warning.
         ClientReceiveMessageEvents.GAME.register((message, overlay) -> {
-            if (overlay || !enabled) return;
+            if (overlay || !enabled || !com.endsight.Servers.active()) return;
             String line = Zealots.strip(message.getString()).trim();
             if (DragonTimer.isPlayerChat(line) || !line.contains("SLAYER BOSS SPAWNING")) return;
             Minecraft mc = Minecraft.getInstance();
@@ -373,19 +373,16 @@ public final class SlayerSpawnMarker {
     }
 
     /**
-     * A line from just under the crosshair to the ring, for a burst that lands off to one
-     * side or behind you. Starts where the mod's other tracers start - a little ahead of the
-     * eye and below it, so it reads as rising from the bottom of the screen rather than
-     * stabbing out of the crosshair - and lasts only as long as the countdown. Left out
-     * when the ring is at your feet, where a line would only point straight down.
+     * A line from the crosshair to the ring, for a burst that lands off to one side or
+     * behind you. Starts where the mod's other tracers start (Tracer.from) and lasts only
+     * as long as the countdown. Left out when the ring is at your feet, where a line would
+     * only point straight down.
      */
     private static void tracer(Minecraft mc, Vec3 target, double fade, int neon) {
-        var cam = mc.gameRenderer.getMainCamera();
-        Vec3 eye = cam.position();
+        Vec3 eye = mc.gameRenderer.getMainCamera().position();
         double dx = target.x - eye.x, dz = target.z - eye.z;
         if (dx * dx + dz * dz < 2.5 * 2.5) return;
-        var f = cam.forwardVector();
-        Vec3 from = eye.add(f.x() * 0.8, f.y() * 0.8 - 0.45, f.z() * 0.8);
+        Vec3 from = com.endsight.visual.Tracer.from(mc);
         int hot = Draw.lerp(neon, 0xFFFFFFFF, 0.62f);
         Gizmos.line(from, target, tint(neon, 16, fade), 11f).setAlwaysOnTop();
         Gizmos.line(from, target, tint(neon, 44, fade), 5.5f).setAlwaysOnTop();

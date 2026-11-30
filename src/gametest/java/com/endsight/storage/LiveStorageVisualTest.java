@@ -241,10 +241,6 @@ public final class LiveStorageVisualTest implements FabricClientGameTest {
         clickThrough(context, world, asked);
         context.runOnClient(mc -> mc.player.closeContainer());
         context.waitTicks(3);
-        context.runOnClient(mc -> com.endsight.hud.Alerts.slayerQuest());
-        context.waitTicks(10);
-        context.takeScreenshot("slayer-quest-popup");
-        context.runOnClient(mc -> com.endsight.hud.Alert.clear());
         float[] head = new float[1];
         var perspective = com.endsight.visual.Perspective.module();
         context.runOnClient(mc -> {

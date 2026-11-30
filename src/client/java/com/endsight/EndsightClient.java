@@ -5,6 +5,7 @@ import com.endsight.dragons.DragonHitboxes;
 import com.endsight.dragons.DragonTimer;
 import com.endsight.dragons.Protector;
 import com.endsight.dungeon.DungeonContext;
+import com.endsight.dungeon.DoorHighlight;
 import com.endsight.dungeon.DungeonMap;
 import com.endsight.dungeon.KeyAlert;
 import com.endsight.dungeon.BloodRoom;
@@ -106,9 +107,11 @@ public class EndsightClient implements ClientModInitializer {
      * click counter is dead while a screen is open, and the menu has to be openable
      * from anywhere. The mapping is only where the choice of key lives.
      */
+    /** The one Endsight section in Controls; a category id can only be registered once. */
+    public static final KeyMapping.Category KEYS = KeyMapping.Category.register(Identifier.fromNamespaceAndPath("endsight", "endsight"));
+
     private static final KeyMapping OPEN = KeyMappingHelper.registerKeyMapping(new KeyMapping(
-            "key.endsight.menu", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_RIGHT_SHIFT,
-            KeyMapping.Category.register(Identifier.fromNamespaceAndPath("endsight", "endsight"))));
+            "key.endsight.menu", InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_RIGHT_SHIFT, KEYS));
 
     private static int openKey() {
         if (OPEN.isUnbound()) return Keybinds.NONE;
@@ -150,6 +153,7 @@ public class EndsightClient implements ClientModInitializer {
             registry.replace(SlayerSpawnMarker.module());
             registry.replace(RevenantSpawnTiles.module());
             registry.replace(ZealotTracker.module());
+            registry.add(com.endsight.zealots.GoopFarm.module());
             registry.insertBefore("dragon.timer", CacheTracker.module());
             registry.insertBefore("dragon.timer", GoopTracker.timerModule());
             registry.insertBefore("dragon.timer", GoopTracker.module());
@@ -158,7 +162,11 @@ public class EndsightClient implements ClientModInitializer {
             registry.replace(TicTacToe.module());
             registry.replace(Quiz.module());
             registry.replace(BloodRoom.module());
+            registry.add(com.endsight.dungeon.DungeonSession.module());
+            registry.add(com.endsight.dungeon.LividHighlight.module());
+            registry.add(com.endsight.dungeon.EssenceShop.module());
             registry.add(KeyAlert.module());
+            registry.add(DoorHighlight.module());
             registry.add(com.endsight.dungeon.RoomGlow.module());
             registry.replace(IcePath.module());
             registry.replace(IceFill.module());
@@ -175,7 +183,9 @@ public class EndsightClient implements ClientModInitializer {
             registry.replace(SlotLock.module());
             registry.replace(InventoryGlass.module());
             registry.add(ShinyNodes.module());
+            registry.add(com.endsight.visual.NoFog.module());
             registry.replace(InventoryPreview.module());
+            registry.add(com.endsight.qol.AuctionTotal.module());
             registry.replace(EquipmentHud.armorModule());
             registry.replace(EquipmentHud.petModule());
             registry.replace(Etherwarp.module());
@@ -202,9 +212,11 @@ public class EndsightClient implements ClientModInitializer {
             registry.add(com.endsight.visual.Perspective.module());
             registry.add(com.endsight.visual.CameraTweaks.module());
             registry.add(com.endsight.visual.Animations.module());
+            registry.add(com.endsight.visual.NoItemReset.module());
+            registry.add(com.endsight.custom.Customize.module());
             registry.insertBefore("visual.fullbright", VisualTweaks.module());
             registry.hide("visual.fullbright").hide("visual.inventoryGlass").hide("visual.perspective").hide("visual.camera")
-                    .hide("visual.explosionParticles").hide("visual.shinyNodes");
+                    .hide("visual.explosionParticles").hide("visual.shinyNodes").hide("visual.noFog");
             com.endsight.ui.FeatureCatalog.publicLayout(registry);
             Config.load(registry);
         }
@@ -218,6 +230,7 @@ public class EndsightClient implements ClientModInitializer {
         Drops.init();
         DungeonContext.init();
         KeyAlert.init();
+        DoorHighlight.init();
         HudLayout.init();
         com.endsight.hud.ChatHudDrag.init();
         StoragePreview.init();
@@ -269,26 +282,34 @@ public class EndsightClient implements ClientModInitializer {
         SlayerSpawnMarker.init();
         RevenantSpawnTiles.init();
         ZealotTracker.init();
+        com.endsight.zealots.GoopFarm.init();
         DungeonMap.init();
         ThreeWeirdos.init();
         TicTacToe.init();
         Quiz.init();
         BloodRoom.init();
+        com.endsight.dungeon.DungeonSession.init();
+        com.endsight.dungeon.LividHighlight.init();
+        com.endsight.dungeon.EssenceShop.init();
         IcePath.init();
         IceFill.init();
         CreeperBeams.init();
         TerminalSolver.init();
         StorageOverview.init();
+        com.endsight.custom.Customize.init();
 
         // One popup for the whole mod, drawn last so it sits over every readout. Any
         // module can raise it; only one shows at a time, because two things shouting
         // at once is the same as neither.
         HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("endsight", "alert"),
-                (g, delta) -> Alert.draw(g));
+                (g, delta) -> { if (Servers.active()) Alert.draw(g); });
+
+        HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("endsight", "drop_alerts"),
+                (g, delta) -> { if (Servers.active()) com.endsight.qol.DropAlertVisuals.draw(g); });
 
         // Last of all, so a toast sits over every readout including the popup above.
         HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("endsight", "toast"),
-                (g, delta) -> Toast.draw(g));
+                (g, delta) -> { if (Servers.active()) Toast.draw(g); });
 
         // Saved on exit, and again whenever an Endsight screen closes - quitting the
         // game is not the only way a session ends, and a crash after an hour of tuning
@@ -307,7 +328,7 @@ public class EndsightClient implements ClientModInitializer {
         });
         ClientLifecycleEvents.CLIENT_STOPPING.register(client -> Config.save(registry()));
         ScreenEvents.AFTER_INIT.register((client, screen, w, h) -> {
-            if (screen instanceof EndsightScreen || screen instanceof SettingsScreen || screen instanceof HudPlacementScreen) {
+            if (screen instanceof EndsightScreen || screen instanceof com.endsight.ui.DropdownScreen || screen instanceof SettingsScreen || screen instanceof HudPlacementScreen) {
                 ScreenEvents.remove(screen).register(s -> Config.save(registry()));
             }
         });
@@ -325,6 +346,14 @@ public class EndsightClient implements ClientModInitializer {
      * settings page that was open, with the browser behind it for Back.
      */
     private static void open(Minecraft client) {
+        // Off Dragsim the mod is dark, menu included - this is the single door every open
+        // comes through (key, /endsight, /es, the inventory button), so one guard closes
+        // them all.
+        if (!Servers.active()) return;
+        if (com.endsight.ui.Theme.dropdown()) {
+            client.setScreen(new com.endsight.ui.DropdownScreen(registry()));
+            return;
+        }
         EndsightScreen browser = new EndsightScreen("Endsight", registry());
         String open = SettingsScreen.openModule();
         Module page = open == null ? null
@@ -378,6 +407,7 @@ public class EndsightClient implements ClientModInitializer {
      * key pointing at something that is no longer there.
      */
     private void fireBinds(Minecraft client) {
+        if (!Servers.active()) return;
         if (Keybinds.all().isEmpty()) return;
         java.util.Set<Integer> down = downBinds;
         down.clear();

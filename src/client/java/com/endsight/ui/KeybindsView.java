@@ -98,6 +98,8 @@ final class KeybindsView {
         for (Cell cell : cells) {
             int cy = y + cell.y();
             if (cy + ROW_H <= top || cy >= bottom) continue;
+            // A stratum per cell: cells do not overlap, and a shared one costs the square.
+            if (g != null) g.nextStratum();
             if (cell.heading() != null) {
                 Draw.text(g, font, cell.heading(), x, cy + 3, Theme.muted());
                 continue;

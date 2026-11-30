@@ -30,9 +30,12 @@ final class ShapeGeometryChecks {
                 for (int radius : new int[]{0, 2, 5, 80}) {
                     int r = Math.min(radius, Math.min(w, h) / 2);
                     for (int corners = 0; corners < 16; corners++) {
-                        compare(ShapeRenderState.Kind.ROUNDED, pose, w, h, r, corners);
+                        // Corners are curves now, so only a shape without any is the old fill.
+                        if (r == 0) compare(ShapeRenderState.Kind.ROUNDED, pose, w, h, r, corners);
+                        else curved(ShapeRenderState.Kind.ROUNDED, w, h, r, corners);
                     }
-                    compare(ShapeRenderState.Kind.RING, pose, w, h, r, 15);
+                    if (r == 0) compare(ShapeRenderState.Kind.RING, pose, w, h, r, 15);
+                    else curved(ShapeRenderState.Kind.RING, w, h, r, 15);
                 }
                 compare(ShapeRenderState.Kind.FRAME, pose, w, h, 0, 0);
                 if (w >= 7 && h >= 10) compare(ShapeRenderState.Kind.CORNERS, pose, w, h, 5, 0);
@@ -56,6 +59,32 @@ final class ShapeGeometryChecks {
         reference(shape).forEach(rect -> rect.buildVertices(before));
         shape.buildVertices(after);
         check(before.vertices.equals(after.vertices), kind + " exact vertices, colours and winding: " + w + "/" + h + "/" + r + "/" + corners);
+    }
+
+    /**
+     * A curved shape (2026-11-29: corners became true quarter circles with a one-pixel soft
+     * rim, replacing the stepped bands, which read as a broken edge at GUI scale 2). What must
+     * still hold: every quad is wound like the game's own rectangles, since the GUI pipeline
+     * drops the other way round without a word (the first curved build lost half its corners
+     * to exactly that); nothing lands outside the shape's box; and a fully transparent shape
+     * stays transparent.
+     */
+    private static void curved(ShapeRenderState.Kind kind, int w, int h, int r, int corners) {
+        int x = -3, y = 5;
+        ShapeRenderState shape = shape(kind, IDENTITY, x, y, w, h, r, corners, 0x8B14AB72);
+        Recorder out = new Recorder();
+        shape.buildVertices(out);
+        check(out.vertices.size() % 4 == 0 && !out.vertices.isEmpty(), kind + " quads: " + w + "/" + h + "/" + r + "/" + corners);
+        float eps = 1e-3f;
+        for (int i = 0; i < out.vertices.size(); i += 4) {
+            Vertex a = out.vertices.get(i), b = out.vertices.get(i + 1), c = out.vertices.get(i + 2), d = out.vertices.get(i + 3);
+            float cross = (b.x() - a.x()) * (c.y() - a.y()) - (b.y() - a.y()) * (c.x() - a.x());
+            if (Math.abs(cross) < eps) cross = (c.x() - a.x()) * (d.y() - a.y()) - (c.y() - a.y()) * (d.x() - a.x());
+            check(cross <= eps, kind + " winding: " + w + "/" + h + "/" + r + "/" + corners);
+            for (Vertex v : List.of(a, b, c, d))
+                check(v.x() >= x - eps && v.x() <= x + w + eps && v.y() >= y - eps && v.y() <= y + h + eps,
+                        kind + " inside its box: " + w + "/" + h + "/" + r + "/" + corners);
+        }
     }
 
     /** Independent reference copied from the pre-audit Draw/RarityOutline implementation. */
@@ -119,7 +148,9 @@ final class ShapeGeometryChecks {
             if (batched) state.nextStratum();
             for (int col=0;col<9;col++) {
                 int x=4+col*18,y=4+row*18;
-                add(state,shape(ShapeRenderState.Kind.RING,IDENTITY,x-1,y-1,18,18,2,15,0x28FFFFFF),batched);
+                // Radius 0: this checks batching and paint order against the old fills, and a
+                // curved ring has no old fill to match.
+                add(state,shape(ShapeRenderState.Kind.RING,IDENTITY,x-1,y-1,18,18,0,15,0x28FFFFFF),batched);
                 add(state,shape(ShapeRenderState.Kind.BADGE,IDENTITY,x-1,y-1,18,18,0,0,0x7CFF00FF),batched);
                 add(state,shape(ShapeRenderState.Kind.BADGE,IDENTITY,x,y,16,16,0,0,0xBE25172F),batched);
                 state.addGuiElement(new ColoredRectangleRenderState(RenderPipelines.GUI,TextureSetup.noTexture(),

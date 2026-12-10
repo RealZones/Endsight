@@ -233,5 +233,5 @@ Click a section to open it.
 <br>
 
 <p align="center">
-  Built by Fear · All rights reserved, see <a href="LICENSE">LICENSE</a>
+  Built by Fear · No longer maintained · Public domain (Unlicense), use it for anything, see <a href="LICENSE">LICENSE</a>
 </p>

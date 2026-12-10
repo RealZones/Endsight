@@ -5,7 +5,7 @@
 	"name": "Endsight",
 	"description": "Module UI for the End Simulator server.",
 	"authors": ["Fear"],
-	"license": "ARR",
+	"license": "Unlicense",
 	"environment": "client",
 	"accessWidener": "endsight.accesswidener",
 	"mixins": [

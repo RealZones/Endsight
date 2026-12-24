@@ -25,26 +25,35 @@ import java.util.Locale;
  */
 final class DropPickerScreen extends Screen {
     private static final int ROW = 18, CHIP = 46;
+    private static final String[] TIER_NAMES = {"Common", "Rare", "Epic", "Legendary"};
     private final Screen parent;
     private EditBox search;
     private int scroll;
+    private boolean selectedOnly;
     private final List<Row> rows = new ArrayList<>();
     private int listTop, listBottom, px, pw;
 
     /** One row this frame: a drop, where it sits, and where its two switches are. */
     private record Row(String name, int tier, boolean typed, int y, int alwaysX, int neverX) { }
 
-    DropPickerScreen(Screen parent) {
-        super(Component.literal("Pick drops"));
+    /** Just the list and its tiers, nothing to mark: Copy Chat copies by tier and has no lists of its own. */
+    private final boolean tiersOnly;
+
+    DropPickerScreen(Screen parent) { this(parent, false); }
+
+    DropPickerScreen(Screen parent, boolean tiersOnly) {
+        super(Component.literal(tiersOnly ? "Drop tiers" : "Pick drops"));
         this.parent = parent;
+        this.tiersOnly = tiersOnly;
     }
 
     @Override
     protected void init() {
         String draft = search == null ? "" : search.getValue();
         layoutPanel();
-        search = new EditBox(font, px + 12, listTop - 26, pw - 24, 18, Component.literal("Search drops"));
-        search.setHint(Component.literal("Search drops, or type a name to add"));
+        search = new EditBox(font, px + 19, listTop - 21, pw - 38, 12, Component.literal("Search drops"));
+        search.setBordered(false);   // the field round it is ours, so it matches the menu
+        search.setHint(Component.literal(tiersOnly ? "Search drops" : "Search drops, or type a name to add"));
         search.setValue(draft);
         search.setResponder(v -> scroll = 0);
         addRenderableWidget(search);
@@ -65,7 +74,7 @@ final class DropPickerScreen extends Screen {
         List<Drops.Known> out = new ArrayList<>();
         // Already on a list but not in the tier list (typed earlier): still shown, so it can be undone.
         List<Drops.Known> all = new ArrayList<>(Drops.known());
-        for (String list : new String[]{LootAlerts.always(), LootAlerts.never()})
+        if (!tiersOnly) for (String list : new String[]{LootAlerts.always(), LootAlerts.never()})
             for (String e : list.split(",")) {
                 String name = e.trim();
                 if (name.isEmpty()) continue;
@@ -73,6 +82,9 @@ final class DropPickerScreen extends Screen {
                 if (!seen) all.add(0, new Drops.Known(name, -1));
             }
         for (Drops.Known k : all) if (q.isEmpty() || k.name().toLowerCase(Locale.ROOT).contains(q)) out.add(k);
+        if (selectedOnly) out.removeIf(k -> !DropAlertRules.has(LootAlerts.always(),k.name())
+                && !DropAlertRules.has(LootAlerts.never(),k.name()));
+        out.sort(java.util.Comparator.comparingInt(Drops.Known::tier).reversed());
         return out;
     }
 
@@ -89,7 +101,7 @@ final class DropPickerScreen extends Screen {
             y += ROW;
         }
         // Last, so the real drops that match come first; it is for names the list lacks.
-        if (!q.isEmpty() && !exact) rows.add(new Row(q, -1, true, y, alwaysX, neverX));
+        if (!tiersOnly && !selectedOnly && !q.isEmpty() && !exact) rows.add(new Row(q, -1, true, y, alwaysX, neverX));
     }
 
     private int maxScroll() {
@@ -102,9 +114,12 @@ final class DropPickerScreen extends Screen {
         layoutRows();
         scroll = Math.min(scroll, maxScroll());
         int ph = Math.min(380, height - 24), py = (height - ph) / 2;
-        Draw.roundedRect(g, px, py, pw, ph, Theme.RADIUS_LG, Theme.bg());
-        Draw.text(g, font, "Pick drops", px + 12, py + 12, Theme.text());
-        Draw.text(g, font, "Always: alerts whatever its price.  Never: stays silent.", px + 12, py + 26, Theme.muted());
+        com.endsight.ui.Chrome.behind(parent, g, width, height, delta, true);
+        com.endsight.ui.Chrome.sheet(g, px, py, pw, ph);
+        com.endsight.ui.Chrome.field(g, px + 12, listTop - 26, pw - 24, 18, search.isFocused());
+        Draw.text(g, font, "§l" + title.getString(), px + 12, py + 12, Theme.text());
+        Draw.text(g,font,Draw.fit(font,tiersOnly ? "The tier each drop counts as." : "Always alerts at any price. Never takes priority.",pw-24),px+12,py+27,Theme.muted());
+        if (!tiersOnly) new com.endsight.ui.Chrome(g,font).button(px+pw-101,py+5,89,selectedOnly?"Show all":"Selected only",selectedOnly);
         super.extractRenderState(g, mx, my, delta);
 
         g.enableScissor(px, listTop, px + pw, listBottom);
@@ -112,10 +127,14 @@ final class DropPickerScreen extends Screen {
             if (r.y() + ROW < listTop || r.y() > listBottom) continue;
             g.nextStratum();   // rows never overlap; one stratum each keeps a long list cheap
             boolean hot = mx >= px && mx < px + pw && my >= Math.max(listTop, r.y()) && my < Math.min(listBottom, r.y() + ROW);
-            if (hot) Draw.rect(g, px + 6, r.y(), pw - 12, ROW, Theme.hover());
+            if (hot) Draw.roundedRect(g, px + 6, r.y(), pw - 14, ROW, 3, Theme.surface());
             int colour = r.typed() ? Theme.accent() : r.tier() < 0 ? Theme.text() : 0xFF000000 | Drops.colour(r.tier());
             String label = r.typed() ? "Add \"" + r.name() + "\"" : r.name();
             Draw.text(g, font, Draw.fit(font, label, r.alwaysX() - px - 24), px + 14, r.y() + 5, colour);
+            if (tiersOnly) {
+                Draw.textRight(g, font, TIER_NAMES[Math.clamp(r.tier(), 0, 3)], px + pw - 14, r.y() + 5, Theme.muted());
+                continue;
+            }
             chip(g, r.alwaysX(), r.y() + 2, "Always", DropAlertRules.has(LootAlerts.always(), r.name()), Theme.pos(), mx, my);
             chip(g, r.neverX(), r.y() + 2, "Never", DropAlertRules.has(LootAlerts.never(), r.name()), Theme.neg(), mx, my);
         }
@@ -124,14 +143,14 @@ final class DropPickerScreen extends Screen {
         if (maxScroll() > 0) Draw.scrollbar(g, px + pw - 5, listTop, listBottom - listTop, maxScroll(), scroll, 0);
 
         int always = count(LootAlerts.always()), never = count(LootAlerts.never());
-        Draw.text(g, font, always + " always  ·  " + never + " never", px + 12, listBottom + 11, Theme.muted());
+        Draw.text(g, font, tiersOnly ? rows.size() + " drops" : always + " always  ·  " + never + " never", px + 12, listBottom + 11, Theme.muted());
         Draw.textRight(g, font, "Esc when done", px + pw - 12, listBottom + 11, Theme.muted());
     }
 
     private void chip(GuiGraphicsExtractor g, int x, int y, String label, boolean on, int colour, int mx, int my) {
         boolean hot = mx >= x && mx < x + CHIP && my >= y && my < y + ROW - 4 && my >= listTop && my < listBottom;
-        int fill = on ? colour : hot ? Theme.raised() : Theme.surface();
-        Draw.roundedRect(g, x, y, CHIP, ROW - 4, 4, fill);
+        int fill = on ? colour : hot ? Theme.hover() : Theme.control();
+        Draw.roundedRect(g, x, y, CHIP, ROW - 4, 3, fill);
         Draw.textCentered(g, font, label, x + CHIP / 2, y + 3, on ? 0xFFFFFFFF : hot ? Theme.text() : Theme.muted());
     }
 
@@ -144,9 +163,14 @@ final class DropPickerScreen extends Screen {
     @Override
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
         if (super.mouseClicked(event, doubleClick)) return true;
-        if (event.button() != 0) return false;
+        if (event.button() != 0 || tiersOnly) return false;
         layoutRows();
         double mx = event.x(), my = event.y();
+        if (mx>=px+pw-101 && mx<px+pw-12 && my>=listTop-67 && my<listTop-49) {
+            selectedOnly=!selectedOnly;
+            scroll=0;
+            return true;
+        }
         if (my < listTop || my >= listBottom) return false;
         for (Row r : rows) {
             if (my < r.y() + 2 || my >= r.y() + ROW - 2) continue;

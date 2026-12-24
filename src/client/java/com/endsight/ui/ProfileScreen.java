@@ -77,7 +77,7 @@ public final class ProfileScreen extends Screen {
         int request=++generation;
         keepShown=data!=null && data.player.equalsIgnoreCase(requested) && data.profileId.equals(selectedProfile);
         loading=true; error=""; loadingSince=System.currentTimeMillis(); profileMenu=false;
-        if(!keepShown) { prices=null; pricesLoading=false; pinned=null; dungeonRecords=new JsonObject(); jumpTo(0); worth=new Anim(); }
+        if(!keepShown) { data=null; states.clear(); filter=""; prices=null; pricesLoading=false; pinned=null; dungeonRecords=new JsonObject(); jumpTo(0); worth=new Anim(); }
         ProfileClient.catalog().whenComplete((value, problem) -> Minecraft.getInstance().execute(() -> {
             if (request!=generation || problem!=null) return;
             catalog=value; items=new ProfileItems(catalog);
@@ -93,6 +93,8 @@ public final class ProfileScreen extends Screen {
                 if(keepShown) { refreshFailedUntil=System.currentTimeMillis()+3000; return; }
                 data=null; error=ProfileClient.error(problem); return;
             }
+            // A refresh may revoke inventory access or move the selected stack.
+            if (pinned!=null) { pinned=null; inspectorLines=null; jumpTo(priorScroll); }
             data=value; requested=data.player; search=data.player; selectedProfile=data.profileId;
             dungeonRecordsLoading=true;dungeonRecordsFailed=false;
             ProfileClient.dungeonRecords(data.player,data.profileId).whenComplete((records,recordsError) -> Minecraft.getInstance().execute(() -> {
@@ -176,8 +178,100 @@ public final class ProfileScreen extends Screen {
         if(collection==null || collection.data!=data || collection.catalog!=catalog) collection=new ProfileCollection(data,catalog);
         return collection;
     }
-    private void choose(View next) { view=next; pinned=null; jumpTo(0); filter=""; filterFocused=false; profileMenu=false; }
+    private final java.util.Map<View,PageState> states = new java.util.EnumMap<>(View.class);
+    private record PageState(String filter,int scroll,int height) {}
+    private int priorScroll, priorHeight;
+    private boolean fullLore;
+    private java.util.Map<String,Long> byPlace = java.util.Map.of();
+    private long stock;
+    private void choose(View next) {
+        states.put(view,new PageState(filter,pinned==null?scroll:priorScroll,pinned==null?contentHeight:priorHeight));
+        view=next;
+        pinned=null;
+        PageState pos=states.getOrDefault(next,new PageState("",0,0));
+        contentHeight=pos.height;
+        jumpTo(pos.scroll);
+        filter=pos.filter;
+        filterFocused=false;
+        profileMenu=false;
+    }
 
+    private void inspect(ProfileData.Item item) {
+        if (pinned==null) { priorScroll=scroll; priorHeight=contentHeight; }
+        pinned=item;
+        filterFocused=false;
+        searchFocused=false;
+        fullLore=false;
+        stock=0;
+        var sums=new java.util.LinkedHashMap<String,Long>();
+        // The asset list removes references to equipped armour that also appear in Wardrobe.
+        if (!data.hidden && !item.entry().isBlank()) for (var a:data.assets) {
+            if (!item.entry().equals(a.entry()) || !item.rarity().equalsIgnoreCase(a.rarity())) continue;
+            String where=a.location().split("/",2)[0];
+            stock+=a.count();
+            sums.merge(where,(long)a.count(),Long::sum);
+        }
+        byPlace=sums;
+        if (!splitInspector()) jumpTo(0);
+    }
+
+    private boolean splitInspector() {
+        return view==View.ITEMS && !fullLore && pinned!=null && !pinned.location().startsWith("catalog/")
+                && cw>=556 && height>=330 && bottom-top>=234;
+    }
+    private void closeDetail() {
+        if (fullLore && view==View.ITEMS && cw>=556 && height>=330) fullLore=false;
+        else pinned=null;
+        contentHeight=priorHeight;
+        jumpTo(priorScroll);
+    }
+    private void recipes() {
+        if (pinned==null || data==null || data.hidden) return;
+        String key=com.endsight.storage.Recipes.ownedKey(pinned);
+        if (key!=null) minecraft.setScreen(new com.endsight.storage.RecipeUsesScreen(this,key,data));
+    }
+    private void inspectBesideGrid(GuiGraphicsExtractor g) {
+        int full=cw;
+        int width=Math.min(220,cw/3);
+        cw-=width+14;
+        inventory(g);
+        cw=full;
+        int x=cx+cw-width, y=top+5;
+        if (g!=null) {
+            var c=new Chrome(g,font);
+            c.slab(x,y,width,bottom-y-4,c.pane,c.line);
+            g.item(items.icon(pinned),x+10,y+12);
+            c.t(x+33,y+10,Draw.fit(font,pinned.name(),width-60),c.ink);
+            c.t(x+33,y+23,Draw.fit(font,pinned.rarity(),width-46),c.hot);
+            c.r(x+10,y+42,width-20,1,c.line);
+            c.t(x+11,y+53,"Selected stack",c.quiet);
+            c.rt(x+width-12,y+53,Long.toString(pinned.count()),c.ink);
+            c.t(x+11,y+71,"Saved total",c.ink);
+            c.rt(x+width-12,y+71,pinned.entry().isBlank()?"?":Long.toString(stock),c.hot);
+            int sy=y+91;
+            for (var entry:byPlace.entrySet()) {
+                if (sy+12>=bottom-73) break;
+                c.t(x+11,sy,Draw.fit(font,title(entry.getKey()),width-70),c.quiet);
+                c.rt(x+width-12,sy,Long.toString(entry.getValue()),c.ink);
+                sy+=16;
+            }
+            c.t(x+11,bottom-72,"Stack value",c.quiet);
+            c.rt(x+width-12,bottom-72,Draw.fit(font,money(number(price(pinned),"value",Double.NaN)),width-86),c.ink);
+        }
+        button(g,x+width-24,y+6,19,18,"×",false,this::closeDetail,false);
+        button(g,x+9,bottom-55,width-18,19,"Recipes & uses",true,this::recipes,false);
+        button(g,x+9,bottom-31,width-18,19,"Full item details",false,()->{
+            fullLore=true; priorScroll=scroll; priorHeight=contentHeight; jumpTo(0);
+        },false);
+    }
+
+    private String savedAge() {
+        long time=data.savedAt;
+        if (time<=0) return "Save time unknown";
+        if (time<10_000_000_000L) time*=1000;
+        long m=Math.max(0,System.currentTimeMillis()-time)/60000;
+        return "Saved "+(m<1?"just now":m<60?m+" min ago":m<1440?m/60+" h ago":m/1440+" d ago");
+    }
     private record InspectorLines(ProfileData.Item item,Font font,int cw,int textWidth,
             List<net.minecraft.util.FormattedCharSequence> lines,List<Integer> heights,int height) {}
     private InspectorLines inspectorLines;
@@ -240,8 +334,7 @@ public final class ProfileScreen extends Screen {
         if (prices!=null && !prices.fresh()) { prices=null; summarize(); priceError="Item prices are updating"; }
         if (g!=null) {
             Draw.rect(g,0,0,width,height,ProfileStyle.scrim());
-            Draw.roundedRect(g,px,py,pw,ph,Theme.RADIUS_LG,Theme.panel());
-            Draw.roundedRing(g,px-1,py-1,pw+2,ph+2,Theme.RADIUS_LG+1,ProfileStyle.line());
+            new Chrome(g,font).slab(px,py,pw,ph,Theme.panel(),ProfileStyle.line());
             if(!compactInspector()) {
                 Draw.roundedRect(g,px,py,side,ph,Theme.RADIUS_LG,Draw.alpha(ProfileStyle.hair(),.55f),true,false,true,false);
                 Draw.rect(g,px+side-1,py+8,1,ph-16,ProfileStyle.line());
@@ -264,7 +357,8 @@ public final class ProfileScreen extends Screen {
                 empty(g,"Profile unavailable",error);
                 button(g,cx+18,top+85,78,22,"Try again",false,() -> load(true),false);
                 contentHeight=0;
-            } else if (pinned!=null) detail(g);
+            } else if (splitInspector()) inspectBesideGrid(g);
+            else if (pinned!=null) detail(g);
             else switch(view) {
                 case OVERVIEW -> overview(g);
                 case ITEMS -> inventory(g);
@@ -297,7 +391,7 @@ public final class ProfileScreen extends Screen {
     private void progressLine(GuiGraphicsExtractor g) {
         if(g==null || !(loading || pricesLoading)) return;
         int left=px+side, right=px+pw-8, span=right-left, seg=Math.max(24,span*3/10);
-        float t=(System.currentTimeMillis()%1100)/1100f;
+        float t=Starlight.motion?(System.currentTimeMillis()%1100)/1100f:.5f;
         int a=left+Math.round(t*(span+seg))-seg, b=a+seg;
         a=Math.max(left,a); b=Math.min(right,b);
         if(b>a) Draw.rect(g,a,top-9,b-a,1,ProfileStyle.accent());
@@ -357,6 +451,8 @@ public final class ProfileScreen extends Screen {
         }
         navigation(g);
         if(data!=null && wide) {
+            if (ph>=NAV_Y+View.values().length*NAV_PITCH+76 && g!=null)
+                Draw.text(g,font,Draw.fit(font,savedAge(),side-20),px+10,py+ph-62,ProfileStyle.muted());
             profileSelector(g,px+8,py+ph-46,side-16,18);
             siteButton(g,px+8,py+ph-25,side-16,18);
         }
@@ -536,20 +632,27 @@ public final class ProfileScreen extends Screen {
         long dragons=prepared().dragons;
         int cols=2,w=(cw-gap)/2;
         JsonObject slayer=object(data.profile,"slayer");
-        String[][] cards={{"dragon_egg","Dragon progress","Heart tier "+integer(object(data.profile,"hotd"),"tier",0),compact(dragons)+" dragons defeated"},
-                {"rotten_flesh","Slayer","Revenant "+integer(slayer,"zombie_level",0),"Voidgloom "+integer(slayer,"enderman_level",0)}};
+        long voidXp=SlayerProgress.voidboundXp(SlayerProgress.voidboundKills(object(data.profile,"bestiary")));
+        String[][] cards={{"dragon_egg","Dragon progress","Heart tier "+integer(object(data.profile,"hotd"),"tier",0),compact(dragons)+" dragons defeated",""},
+                {"rotten_flesh","Slayer","Revenant "+integer(slayer,"zombie_level",0),"Voidgloom "+integer(slayer,"enderman_level",0),"Voidbound "+SlayerProgress.level(voidXp)}};
+        // Three slayers need a third line; both cards in the row grow together to stay even.
         for(i=0;i<cards.length;i++) {
-            int x=cx+i%cols*(w+gap); yy=y(offset+i/cols*77);
-            card(g,x,yy,w,67,ProfileStyle.surface()); emblem(g,cards[i][0],x+9,yy+8);
+            int x=cx+i%cols*(w+gap); yy=y(offset+i/cols*84);
+            card(g,x,yy,w,74,ProfileStyle.surface()); emblem(g,cards[i][0],x+9,yy+8);
             text(g,cards[i][1],x+30,yy+12,ProfileStyle.text(),w-39);
-            text(g,cards[i][2],x+11,yy+34,ProfileStyle.muted(),w-22);
-            text(g,cards[i][3],x+11,yy+49,ProfileStyle.dim(),w-22);
             if(i==1) {
-                badge(g,"slayer_zombie_xp","Revenant Slayer",number(slayer,"zombie_xp",-1),x+w-11,yy+34);
-                badge(g,"slayer_enderman_xp","Enderman Slayer",number(slayer,"enderman_xp",-1),x+w-11,yy+49);
+                String[][] rows={{"zombie","Revenant Slayer"},{"enderman","Enderman Slayer"},{"voidbound","Voidbound Slayer"}};
+                for(int r=0;r<3;r++) {
+                    double xpValue=r==2 ? voidXp : number(slayer,rows[r][0]+"_xp",-1);
+                    int rank=badge(g,"slayer_"+rows[r][0]+"_xp",rows[r][1],xpValue,x+w-11,yy+31+r*14);
+                    text(g,cards[i][2+r],x+11,yy+31+r*14,ProfileStyle.muted(),w-22-rank);
+                }
+            } else {
+                text(g,cards[i][2],x+11,yy+31,ProfileStyle.muted(),w-22);
+                text(g,cards[i][3],x+11,yy+45,ProfileStyle.dim(),w-22);
             }
         }
-        contentHeight=offset+(cards.length+cols-1)/cols*77;
+        contentHeight=offset+(cards.length+cols-1)/cols*84;
     }
 
     private List<ProfileData.Container> pages() {
@@ -557,7 +660,7 @@ public final class ProfileScreen extends Screen {
     }
 
     private void inventory(GuiGraphicsExtractor g) {
-        heading(g,"Items",data.hidden ? "Inventory access is private." : "Browse saved items. Click one to inspect it.");
+        heading(g,"Items",data.hidden ? "Inventory access is private." : savedAge()+"  ·  Select a stack for totals and recipes.");
         if (data.hidden) { privacy(g); return; }
         int bx=cx,by=y(40),tabWidth=cw/5;
         String[][] tabs={{"inventory","Inventory","chest"},{"ender_chest","Ender","ender_chest"},{"storage","Storage","barrel"},{"accessories","Accessories","nether_star"},{"wardrobe","Wardrobe","leather_chestplate"}};
@@ -760,16 +863,23 @@ public final class ProfileScreen extends Screen {
         offset+=(skillNames.size()+cols-1)/cols*65+9;
         text(g,"Slayer",cx,y(offset),ProfileStyle.text(),cw); offset+=23;
         JsonObject slayer=object(data.profile,"slayer");
-        String[][] slayers={{"Revenant","zombie"},{"Voidgloom","enderman"}};
+        // Voidbound has no XP in the profile; it is worked out from boss kills (SlayerProgress).
+        long[] voidKills=SlayerProgress.voidboundKills(object(data.profile,"bestiary"));
+        String[][] slayers={{"Revenant","zombie"},{"Voidgloom","enderman"},{"Voidbound","voidbound"}};
+        int slayerCols=cw>=480 ? 3 : cols,slayerW=(cw-10*(slayerCols-1))/slayerCols;
         for(int i=0;i<slayers.length;i++) {
-            int sx=cx+(i%cols)*(sw+10),sy=y(offset+i/cols*70);
-            card(g,sx,sy,sw,60,ProfileStyle.surface());
-            int slayerBadge=badge(g,"slayer_"+slayers[i][1]+"_xp",slayers[i][0]+" Slayer",number(slayer,slayers[i][1]+"_xp",-1),sx+sw-10,sy+10);
-            text(g,slayers[i][0],sx+10,sy+10,ProfileStyle.text(),sw-20-slayerBadge);
-            text(g,"Level "+integer(slayer,slayers[i][1]+"_level",0),sx+10,sy+27,ProfileStyle.accent(),sw-20);
-            text(g,compact(number(slayer,slayers[i][1]+"_xp",0))+" total XP",sx+10,sy+44,ProfileStyle.muted(),sw-20);
+            int sx=cx+(i%slayerCols)*(slayerW+10),sy=y(offset+i/slayerCols*70);
+            String id=slayers[i][1];
+            boolean voidbound=id.equals("voidbound");
+            long xp=voidbound ? SlayerProgress.voidboundXp(voidKills) : (long)number(slayer,id+"_xp",0);
+            int level=voidbound ? SlayerProgress.level(xp) : integer(slayer,id+"_level",0);
+            card(g,sx,sy,slayerW,60,ProfileStyle.surface());
+            int rank=badge(g,"slayer_"+id+"_xp",slayers[i][0]+" Slayer",voidbound || slayer.has(id+"_xp") ? xp : -1,sx+slayerW-10,sy+10);
+            text(g,slayers[i][0],sx+10,sy+10,ProfileStyle.text(),slayerW-20-rank);
+            text(g,"Level "+level,sx+10,sy+27,ProfileStyle.accent(),slayerW-20);
+            text(g,compact(xp)+" total XP",sx+10,sy+44,ProfileStyle.muted(),slayerW-20);
         }
-        offset+=(slayers.length+cols-1)/cols*70+9;
+        offset+=(slayers.length+slayerCols-1)/slayerCols*70+9;
         contentHeight=offset; return;
         }
         if(progressionSection.equals("dungeons")) {
@@ -820,8 +930,9 @@ public final class ProfileScreen extends Screen {
         String ability=title(text(hotd,"ability","Unselected"));
         // Ten tiers under a three-line summary ran off the bottom and had to be scrolled. The
         // summary now sits in a panel beside the tree when there is room, and the row pitch
-        // shrinks to the height left, so all ten tiers show at once.
-        int panelW=190,gap=24,pitch=Math.clamp((bottom-top-offset-4)/10,22,30);
+        // shrinks to the height left so every tier fits where it can (22 px at the least).
+        int tiers=ProfileMining.TIERS;
+        int panelW=190,gap=24,pitch=Math.clamp((bottom-top-offset-4)/tiers,22,30);
         boolean side=cw>=8*pitch+gap+panelW;
         int gridX;
         if(side) {
@@ -829,7 +940,7 @@ public final class ProfileScreen extends Screen {
             int px0=gridX+8*pitch+gap,py0=y(offset);
             card(g,px0,py0,panelW,112,ProfileStyle.surface());
             text(g,"Heart of the Dragon",px0+10,py0+10,ProfileStyle.text(),panelW-20);
-            text(g,"Tier "+tier+"  ·  Core "+core+"/10",px0+10,py0+24,ProfileStyle.muted(),panelW-20);
+            text(g,"Tier "+tier+"  ·  Core "+core+"/"+ProfileMining.CORE_MAX,px0+10,py0+24,ProfileStyle.muted(),panelW-20);
             String[][] rows={{"Ender powder",compact(number(hotd,"ender",0))},{"Void powder",compact(number(hotd,"void",0))},
                     {"Ability",ability},{"Tokens",Integer.toString(integer(hotd,"tokens",0))}};
             int[] colors={ProfileStyle.obs(),ProfileStyle.accent(),ProfileStyle.text(),ProfileStyle.text()};
@@ -839,11 +950,11 @@ public final class ProfileScreen extends Screen {
             }
         } else {
             text(g,"Heart of the Dragon · Tier "+tier,cx,y(offset),ProfileStyle.text(),cw-90);
-            right(g,"Core "+core+"/10",cx+cw,y(offset),ProfileStyle.muted());
+            right(g,"Core "+core+"/"+ProfileMining.CORE_MAX,cx+cw,y(offset),ProfileStyle.muted());
             offset+=18;
             text(g,"Ender "+compact(number(hotd,"ender",0))+"  ·  Void "+compact(number(hotd,"void",0))+"  ·  "+ability,cx,y(offset),ProfileStyle.muted(),cw);
             offset+=20;
-            pitch=Math.clamp((bottom-top-offset-4)/10,22,30);
+            pitch=Math.clamp((bottom-top-offset-4)/tiers,22,30);
             gridX=cx+(cw-8*pitch)/2;
         }
         // A node is drawn smaller than its pitch so neighbours keep a gap. Below 28 there is
@@ -854,8 +965,8 @@ public final class ProfileScreen extends Screen {
         // Tiers are a plain number beside a thin rail that fills up to the unlocked tier. They
         // were boxed tiles the same size as the nodes, which read as ten more nodes.
         int railX=gridX+node-3;
-        for(int row=0;row<10;row++) {
-            int nodeTier=10-row,yy=y(treeTop+row*pitch);
+        for(int row=0;row<tiers;row++) {
+            int nodeTier=tiers-row,yy=y(treeTop+row*pitch);
             boolean open=nodeTier<=tier;
             if(g!=null) {
                 int vt=Math.max(top,yy-(pitch-node)),vb=Math.min(bottom,yy+node+1);
@@ -865,7 +976,7 @@ public final class ProfileScreen extends Screen {
         }
         stratum(g);
         for(ProfileMining.Node n:ProfileMining.NODES) {
-            int level=ProfileMining.level(n,hotd),x=gridX+n.column()*pitch,yy=y(treeTop+(10-n.tier())*pitch);
+            int level=ProfileMining.level(n,hotd),x=gridX+n.column()*pitch,yy=y(treeTop+(tiers-n.tier())*pitch);
             boolean active=n.ability() && n.id().equalsIgnoreCase(text(hotd,"ability",""));
             String icon=n.id().equals("CORE_OF_THE_DRAGON") ? "nether_star" : n.ability() ? active ? "emerald_block" : "coal_block" : level>=n.maximum() ? "diamond" : level>0 ? "emerald" : "coal";
             card(g,x,yy,node,node+1,active ? Draw.lerp(ProfileStyle.input(),ProfileStyle.accent(),.2f) : ProfileStyle.input());
@@ -888,7 +999,7 @@ public final class ProfileScreen extends Screen {
                 g.setTooltipForNextFrame(font,tip,Optional.empty(),mx,my);
             }
         }
-        int end=treeTop+10*pitch+10;
+        int end=treeTop+tiers*pitch+10;
         JsonObject unknown=prepared().unknownNodes;
         if(!unknown.isEmpty()) end=section(g,"Additional saved nodes",unknown,end,ProfileFormat::number);
         return end;
@@ -999,10 +1110,11 @@ public final class ProfileScreen extends Screen {
 
     private void detail(GuiGraphicsExtractor g) {
         int yy=top+2;
-        button(g,cx,yy,60,20,"Back",false,() -> { pinned=null; jumpTo(0); },true,true,MenuIcons.Arrow.LEFT);
+        button(g,cx,yy,60,20,"Back",false,this::closeDetail,true,true,MenuIcons.Arrow.LEFT);
         boolean catalogOnly=pinned.location().startsWith("catalog/");
         if(g!=null) g.item(items.icon(pinned),cx+72,yy+2);
-        text(g,catalogOnly ? "Catalog preview · Not owned" : "Item preview",cx+96,yy+6,ProfileStyle.muted(),cw-100);
+        text(g,catalogOnly ? "Catalog preview · Not owned" : "Saved ×"+stock,cx+96,yy+6,ProfileStyle.muted(),catalogOnly?cw-100:cw-169);
+        if (!catalogOnly && !data.hidden) button(g,cx+cw-68,yy,68,20,"Recipes",true,this::recipes,true);
         JsonObject estimate=price(pinned);
         double value=number(estimate,"value",Double.NaN);
         String method=text(estimate,"method","");
@@ -1088,7 +1200,9 @@ public final class ProfileScreen extends Screen {
             Draw.roundedRect(g,rightX-w,y-2,w,12,3,podium ? Draw.lerp(ProfileStyle.input(),ProfileStyle.obs(),.22f) : ProfileStyle.raised());
             Draw.text(g,font,text,rightX-w+4,y,podium ? ProfileStyle.obs() : ProfileStyle.accent());
             if(inside(mx,my,rightX-w,y-2,w,12) && my>=top && my<bottom) {
-                String note=board.equals("catacombs_xp") ? "#"+position+" among "+ProfileFormat.number(integer(object(boards,"catacombs_info"),"tracked_players",0))+" tracked players · best profile per player"
+                // Our own tracked boards carry a player count under "<board>_info"; Dragsim's do not.
+                JsonObject info=object(boards,board+"_info");
+                String note=!info.isEmpty() ? "#"+position+" among "+ProfileFormat.number(integer(info,"tracked_players",0))+" tracked players · best profile per player"
                         : "#"+position+" on Dragsim's "+label+" leaderboard";
                 g.setTooltipForNextFrame(font,Component.literal(note),mx,my);
             }
@@ -1112,6 +1226,7 @@ public final class ProfileScreen extends Screen {
         boolean hot=inside(mx,my,x,y,size,size) && my>=top && my<bottom;
         boolean catalogOnly=item!=null && item.location().startsWith("catalog/");
         card(g,x,y,size,size,hot ? ProfileStyle.hover() : ProfileStyle.input(),radius);
+        if (g!=null && pinned!=null && item==pinned) Draw.frame(g,x,y,size,size,ProfileStyle.accent());
         if(item==null) return;
         if(g!=null) {
             int color=ProfileItems.color(item.rarity());
@@ -1129,7 +1244,7 @@ public final class ProfileScreen extends Screen {
         }
         // The visible part of a half-scrolled slot is clickable: the scissor shows its icon
         // cut at the edge now, where it used to be drawn empty and so had to be dead.
-        contentHit(x,y,size,size,() -> { pinned=item; jumpTo(0); });
+        contentHit(x,y,size,size,() -> inspect(item));
     }
 
     private List<Component> tooltip(ProfileData.Item item,boolean catalogOnly) {
@@ -1197,7 +1312,7 @@ public final class ProfileScreen extends Screen {
             float a=hover(label,hot);
             Draw.roundedRect(g,x,y,w,h,4,selected ? ProfileStyle.raised() : Draw.lerp(ProfileStyle.input(),ProfileStyle.hover(),a));
             g.item(symbol(icon),x+6,y+(h-16)/2);
-            if(w>=90) Draw.text(g,font,Draw.fit(font,label,w-31),x+27,y+(h-font.lineHeight)/2,selected ? ProfileStyle.text() : Draw.lerp(ProfileStyle.muted(),ProfileStyle.text(),a));
+            if(w>=70) Draw.text(g,font,Draw.fit(font,label,w-31),x+27,y+(h-font.lineHeight)/2,selected ? ProfileStyle.text() : Draw.lerp(ProfileStyle.muted(),ProfileStyle.text(),a));
             else if(hot) g.setTooltipForNextFrame(font,Component.literal(label),mx,my);
         }
         contentHit(x,y,w,h,() -> { searchFocused=false; filterFocused=false; action.run(); });
@@ -1262,8 +1377,8 @@ public final class ProfileScreen extends Screen {
         if(key==256) {
             if(profileMenu) profileMenu=false;
             else if(searchFocused) searchFocused=false;
+            else if(pinned!=null) closeDetail();
             else if(filterFocused || !filter.isEmpty()) { filterFocused=false; filter=""; jumpTo(0); }
-            else if(pinned!=null) { pinned=null; jumpTo(0); }
             else onClose();
             return true;
         }

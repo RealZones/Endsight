@@ -91,8 +91,7 @@ final class BloodSpawn {
         });
         HudLayout.register("dungeon.bloodSpawn","Blood spawn",.5f,.40f,(g,font,x,y,sample)->{
             String shown=sample?"Spawn ~0.8s":text;
-            if(g!=null)g.text(font,shown,x,y,Theme.text(),true);
-            return new int[]{font.width(shown),shown.isEmpty()?0:9};
+            return com.endsight.hud.HudFocus.cue(g, font, x, y, "", shown, Theme.text());
         });
         HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("endsight","blood_spawn"),(g,delta)->{
             var mc=net.minecraft.client.Minecraft.getInstance();

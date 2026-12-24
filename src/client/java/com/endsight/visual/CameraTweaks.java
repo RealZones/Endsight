@@ -40,17 +40,17 @@ public final class CameraTweaks {
     private static final List<String> VIEWS = List.of("All", "Skip front", "Skip back");
 
     public static Module module() {
-        return new Module("visual.camera", "Camera", "Third person with the settings below; they shape F5 too.", "Visual",
+        return new Module("visual.camera", "Camera", "Third person with these settings. F5 too.", "Visual",
                 () -> on, CameraTweaks::set, List.of(
-                new Setting.Slider("Distance", "Blocks between you and the third person camera.",
+                new Setting.Slider("Distance", "Blocks behind you.",
                         1, 50, 0.5, () -> distance, v -> distance = v, ""),
-                new Setting.Slider("Height", "Raises the third person camera, or lowers it below zero.",
+                new Setting.Slider("Height", "Raises or lowers the camera.",
                         -2, 3, 0.1, () -> height, v -> height = v, ""),
-                new Setting.Slider("Tilt", "Angles the third person camera down, or up below zero.",
+                new Setting.Slider("Tilt", "Angles it down or up.",
                         -45, 45, 1, () -> tilt, v -> tilt = v, "°"),
                 new Setting.Toggle("Through blocks", "Walls do not push the camera in.", () -> through, v -> through = v),
                 new Setting.Choice("F5 views", "Which views F5 goes through.", VIEWS, () -> views, v -> views = v),
-                new Setting.Slider("Smoothing", "Slides the camera out instead of jumping; zero is instant.",
+                new Setting.Slider("Smoothing", "Slides the camera out.",
                         0, 100, 5, () -> smoothing, v -> smoothing = v, "%")));
     }
 

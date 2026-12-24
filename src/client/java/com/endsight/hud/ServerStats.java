@@ -277,7 +277,7 @@ public final class ServerStats {
             w += 5 + 4 + font.width(label(p[0])) + 4 + room[i] + gap;
         }
         if (g == null) return new int[]{w, h};
-        if (opacity > 0) Draw.roundedRect(g, x, y, w, h, h / 2, Draw.alpha(0xFF2D2D31, opacity));
+        if (opacity > 0) Draw.roundedRect(g, x, y, w, h, 3, Draw.alpha(Theme.input(), opacity));
         int cx = x + pad, ty = y + 4;
         for (int i = 0; i < n; i++) {
             String[] p = parts.get(i);

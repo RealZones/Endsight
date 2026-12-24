@@ -275,15 +275,6 @@ public final class Drops {
         return names.isEmpty() ? "Nothing listed." : String.join(", ", names) + ".";
     }
 
-    /** Four notes, one per tier, for any page that offers the tier choice. */
-    public static List<com.endsight.ui.Setting> tierNotes() {
-        return List.of(
-                new com.endsight.ui.Setting.Note("Legendary", () -> listing(3)),
-                new com.endsight.ui.Setting.Note("Epic", () -> listing(2)),
-                new com.endsight.ui.Setting.Note("Rare", () -> listing(1)),
-                new com.endsight.ui.Setting.Note("Common", () -> listing(0)));
-    }
-
     /** One line of the tier list, as the drop picker shows it. */
     public record Known(String name, int tier) { }
 

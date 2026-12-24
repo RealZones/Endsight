@@ -40,6 +40,13 @@ public final class InventoryPreview {
                 new Setting.Action("Position", "Place the readout on screen.", "Move", HudPlacementScreen::open)));
     }
 
+    public record Style(boolean hotbar, double opacity) { }
+    public static Style style() { return new Style(hotbar, opacity); }
+    public static void apply(Style style) {
+        hotbar = style.hotbar();
+        opacity = style.opacity();
+    }
+
     public static void init() {
         HudLayout.register(ID, "Inventory Preview", .5f, .8019093f, InventoryPreview::drawAt);
         HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("endsight", "inventory_preview"), (g, delta) -> {
@@ -68,12 +75,12 @@ public final class InventoryPreview {
      * is genuinely clear rather than clear-ish. At zero opacity the frame goes away
      * too: leaving its accent ring visible made "clear" still look like a panel.
      */
-    private static void frame(GuiGraphicsExtractor g, int x, int y, int w, int h) {
+    private static void frame(GuiGraphicsExtractor g, int x, int y, int w, int h, double opacity) {
         if (opacity <= 0) return;
-        Draw.roundedRect(g, x, y, w, h, Theme.RADIUS, Draw.alpha(0xFF000000, (float) opacity));
+        Draw.roundedRect(g, x, y, w, h, 3, Draw.alpha(Theme.bg(), (float) opacity));
         // A pixel is as thin as a line gets, so "thinner" here means fainter: the readout
         // sits over the world and its edge only has to say where it stops.
-        Draw.roundedRing(g, x, y, w, h, Theme.RADIUS, Draw.alpha(Theme.accent(), .35f));
+        Draw.roundedRing(g, x, y, w, h, 3, Draw.alpha(Theme.accent(), .35f));
     }
 
     /** Slot outline with no fill, so an empty slot shows the world through it. */
@@ -84,11 +91,16 @@ public final class InventoryPreview {
     }
 
     private static int[] drawAt(GuiGraphicsExtractor g, Font font, int x, int y, boolean sample) {
+        return preview(g, font, x, y, sample, hotbar, opacity);
+    }
+
+    public static int[] preview(GuiGraphicsExtractor g, Font font, int x, int y, boolean sample,
+                                boolean hotbar, double opacity) {
         int h = height(hotbar);
         if (g == null) return new int[]{WIDTH, h};
         Minecraft mc = Minecraft.getInstance();
         g.nextStratum();
-        frame(g, x, y, WIDTH, h);
+        frame(g, x, y, WIDTH, h, opacity);
         for (int row = 0; row < (hotbar ? 4 : 3); row++) {
             g.nextStratum();
             int sy = y + PAD + row * CELL + (row == 3 ? GAP : 0);

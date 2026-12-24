@@ -1,6 +1,7 @@
 package com.endsight.hooks;
 
 import com.endsight.slayers.Summons;
+import com.endsight.starfall.StarfallTags;
 import net.minecraft.client.renderer.entity.DisplayRenderer;
 import net.minecraft.client.renderer.entity.state.TextDisplayEntityRenderState;
 import net.minecraft.world.entity.Display;
@@ -16,7 +17,7 @@ abstract class SummonTextDisplayMixin {
             + "Lnet/minecraft/client/renderer/entity/state/TextDisplayEntityRenderState;F)V", at = @At("TAIL"))
     private void endsight$hideSoulText(Display.TextDisplay entity, TextDisplayEntityRenderState state,
                                         float partial, CallbackInfo ci) {
-        if (Summons.hideTag(entity)) {
+        if (Summons.hideTag(entity) || StarfallTags.replace(entity)) {
             state.textRenderState = null;
             state.cachedInfo = null;
         }

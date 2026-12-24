@@ -39,9 +39,9 @@ public final class Animations {
                 // would make the swing never end and leave the item frozen mid-arc.
                 new Setting.Slider("Swing speed", "1 is normal.", 0.1, 3, 0.1, () -> speed, v -> speed = v, "x"),
                 new Setting.Slider("Size", "How big the held item is.", 0.1, 2, 0.05, () -> size, v -> size = v, "x"),
-                new Setting.Slider("Side", "Moves the held item left or right.", -1, 1, 0.05, () -> side, v -> side = v, ""),
-                new Setting.Slider("Height", "Moves the held item up or down.", -1, 1, 0.05, () -> height, v -> height = v, ""),
-                new Setting.Slider("Depth", "Moves the held item nearer or further.", -1, 1, 0.05, () -> depth, v -> depth = v, "")));
+                new Setting.Slider("Side", "Moves the item left or right.", -1, 1, 0.05, () -> side, v -> side = v, ""),
+                new Setting.Slider("Height", "Moves the item up or down.", -1, 1, 0.05, () -> height, v -> height = v, ""),
+                new Setting.Slider("Depth", "Moves the item in or out.", -1, 1, 0.05, () -> depth, v -> depth = v, "")));
     }
 
     /**

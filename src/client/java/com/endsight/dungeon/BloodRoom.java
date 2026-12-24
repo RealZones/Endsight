@@ -38,13 +38,13 @@ public final class BloodRoom {
     public static Module module() {
         return new Module(ID, "Blood Room", "Counts down the Watcher's intro to the first real spawn.",
                 "Dungeons", () -> enabled, value -> { enabled = value; if (!value) reset(); }, List.of(
-                new Setting.Toggle("Spawn prediction", "Landing marker and approximate countdown for a visible skull flight.",
+                new Setting.Toggle("Spawn prediction", "Marks where a skull lands, and when.",
                         () -> spawnPrediction, value -> spawnPrediction = value),
-                new Setting.Toggle("Timer", "Show the countdown on screen while the Watcher talks.",
+                new Setting.Toggle("Timer", "Countdown while the Watcher talks.",
                         () -> countdown, value -> countdown = value),
-                new Setting.Toggle("Blood Rush PB", "Chat time from dungeon start to the blood door, with a PB per floor.",
+                new Setting.Toggle("Blood Rush PB", "Your time to the blood door, and your best.",
                         () -> rushMessage, value -> rushMessage = value),
-                new Setting.Toggle("Full Run PB", "Chat the server's completion time and your best time for this floor.",
+                new Setting.Toggle("Full Run PB", "Your full run time, and your best.",
                         () -> fullRunMessage, value -> fullRunMessage = value),
                 new Setting.Action("Position", "Move the timer.", "Move", HudPlacementScreen::open)));
     }
@@ -78,15 +78,12 @@ public final class BloodRoom {
                     + " §7is up §8(" + String.format("%.1fs", took / 1000.0) + " after the door)"));
             reset();
         });
-        // One line, not a card. The thing worth seeing is a number going down, and
-        // every panel this mod grew around a single value has been taken back out.
+        // The compact label distinguishes this countdown from the individual spawn cue.
         HudLayout.register(ID, "Blood Room", .5f, .36f, (g, font, x, y, sample) -> {
             double left = sample ? 4.2 : remaining() / 1000.0;
             if (!sample && left <= 0) return new int[]{0, 0};
             String text = sample ? "4.2s" : introText;
-            // HudLayout measures with null graphics before rendering, including in the editor.
-            if (g != null) g.text(font, text, x, y, left <= 3 ? Theme.neg() : Theme.text(), true);
-            return new int[]{font.width(text), 9};
+            return com.endsight.hud.HudFocus.cue(g, font, x, y, "Blood", text, left <= 3 ? Theme.neg() : Theme.text());
         });
         HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("endsight", "blood_room"), (g, delta) -> {
             Minecraft mc = Minecraft.getInstance();

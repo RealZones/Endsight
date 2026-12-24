@@ -51,35 +51,35 @@ public final class LootAlerts {
 
     public static Module module() {
         return new Module("dragon.loot", "Drop Alerts",
-                "Value and tier filters, sound, rarity flash and server-style item pop-ups.", "Alerts",
+                "Sound, flash and pop-ups on drops.", "Alerts",
                 () -> enabled, value -> { enabled = value; if (!value) clear(); }, List.of(
-                new Setting.Text("Alert above", "Coins per reward stack. Use 500k, 2.5m or 1b; blank disables the value filter.",
+                new Setting.Text("Alert above", "Coins, like 500k or 2.5m. Blank turns it off.",
                         24, () -> above, value -> above = value, value -> value.isBlank() || DropAlertRules.limit(value) != null),
-                new Setting.Choice("Also alert from", "Server announcement tier that alerts regardless of price.",
+                new Setting.Choice("Also alert from", "This tier and up, at any price.",
                         DropAlertRules.TIERS, () -> from, value -> from = value),
                 // The picker is the easy way in; the two text rows below stay for typing
                 // and are what the config saves, under their labels.
                 new Setting.Action("Pick drops", "Search every listed drop and mark it Always or Never.", "Pick",
                         () -> net.minecraft.client.Minecraft.getInstance().setScreen(
                                 new DropPickerScreen(net.minecraft.client.Minecraft.getInstance().screen))),
-                new Setting.Text("Always alert for", "Comma-separated parts of item names that always alert and pop up.",
+                new Setting.Text("Always alert for", "Item names, separated by commas.",
                         2000, () -> always, value -> always = value, value -> true),
-                new Setting.Text("Never alert for", "Comma-separated item names that never alert. Pets match without their level or \"pet\".",
+                new Setting.Text("Never alert for", "Item names, separated by commas.",
                         2000, () -> never, value -> never = value, value -> true),
-                new Setting.Choice("Sound", "Played once per reward, independently of other gameplay alerts.",
+                new Setting.Choice("Sound", "Played once per drop.",
                         List.of("Level up", "Pling", "Bell", "Chime", "None"), () -> sound, value -> sound = value),
-                new Setting.Toggle("Flash", "A brief glow around the screen edge in the drop's colour.", () -> flash, value -> flash = value),
-                new Setting.Toggle("Toast", "Show the item and its estimated value at the screen edge.", () -> toast, value -> toast = value),
-                new Setting.Toggle("Pop-up", "Animate the dropped item in the centre, with its tier and name above.",
+                new Setting.Toggle("Flash", "The screen edge glows in the drop's colour.", () -> flash, value -> flash = value),
+                new Setting.Toggle("Toast", "The item and its value at the screen edge.", () -> toast, value -> toast = value),
+                new Setting.Toggle("Pop-up", "The item in the middle of your screen.",
                         () -> popup, value -> { popup = value; if (!value) clearPopup(); }),
-                new Setting.Choice("Pop up from", "Minimum pop-up tier after a drop qualifies by value, alert tier or name. Never disables tier-based pop-ups.",
+                new Setting.Choice("Pop up from", "Lowest tier that pops up.",
                         DropAlertRules.TIERS, () -> popupFrom, value -> popupFrom = value),
-                new Setting.Choice("Server's pop-up", "Keep the server's own drop display, or replace it with your filtered pop-up.",
+                new Setting.Choice("Server's pop-up", "Keep the server's own, or replace it.",
                         List.of("Keep", "Replace"), () -> serverMode, value -> serverMode = value),
                 new Setting.Choice("Preview drop", "Which drop the Preview button plays.",
                         PREVIEWS.stream().map(Preview::label).toList(), () -> previewDrop, value -> previewDrop = value),
                 new Setting.Action("Preview", "Close the menu and play the chosen drop.", "Play", LootAlerts::preview),
-                new Setting.Note("Prices", () -> "Uses custom drop prices, then base-item price-service estimates and saved defaults. Unknown values stay unknown. Tier filters use the server's announcement, independently of drops.txt.")));
+                new Setting.Note("Prices", () -> "Your own prices come first, then market estimates. A drop with no price can still alert by its tier.")));
     }
 
     public static void init() {
@@ -94,7 +94,7 @@ public final class LootAlerts {
                                 .suggests((c, b) -> {
                                     String typed = b.getRemaining().toLowerCase(Locale.ROOT);
                                     Set<String> names = new LinkedHashSet<>();
-                                    PREVIEWS.subList(0, 4).forEach(x -> names.add(x.label()));
+                                    PREVIEWS.subList(0, SCENES).forEach(x -> names.add(x.label()));
                                     Drops.known().forEach(k -> names.add(k.name()));
                                     for (String n : names) if (n.toLowerCase(Locale.ROOT).contains(typed)) b.suggest(n);
                                     return b.buildFuture();
@@ -120,6 +120,7 @@ public final class LootAlerts {
     static void receive(Component message) {
         long now = System.currentTimeMillis();
         String raw = message.getString();
+        credit(message, raw);
         Drops.Announcement announcement = Drops.announcement(raw);
         Drops.Drop drop = Drops.parse(raw);
         if (drop == null) {
@@ -143,6 +144,28 @@ public final class LootAlerts {
             if (n.quote == null || !n.quote.source().equals("Custom")) n.quote = quote;
             if (enabled && recent.contains(n) && System.currentTimeMillis() - n.born < 5_000) evaluate(n);
         });
+    }
+
+    /**
+     * Dragsim tells the whole lobby when someone finds one of its big drops: "WOW! [MVP+] Name
+     * found a Judgement Core from the Riftborn Seraph [streak 5]!". When the name is ours, its
+     * rank, source and streak go under the scene's title. Checked against 2026-11 logs: some
+     * lines carry a head glyph before the rank, and sources sometimes say "the The Disturbed".
+     */
+    private static final java.util.regex.Pattern WOW = java.util.regex.Pattern.compile(
+            "WOW! (?:\\[[^\\]]* head\\])?(?:\\[([^\\]]+)\\] ?)?(\\S+) found an? (.+?) from (?:the |an? )?(.+?)(?: \\[streak (\\d+)\\])?!");
+
+    private static void credit(Component message, String raw) {
+        if (!raw.contains("WOW!")) return;
+        var m = WOW.matcher(raw.replaceAll("§.", ""));
+        var player = Minecraft.getInstance().player;
+        if (!m.find() || player == null || !m.group(2).equalsIgnoreCase(player.getName().getString())) return;
+        String rank = m.group(1) == null ? "" : m.group(1);
+        // The rank's colour as the server sent it, so [MVP+] keeps its own colour.
+        int colour = rank.isEmpty() ? 0xFFFFFF : message.visit((style, part) -> part.contains(rank) && style.getColor() != null
+                ? Optional.of(style.getColor().getValue()) : Optional.<Integer>empty(), Style.EMPTY).orElse(0xFFFFFF);
+        DropAlertVisuals.credited(m.group(3), new DropAlertVisuals.Credit(rank, colour, m.group(2), m.group(4),
+                m.group(5) == null ? 0 : Integer.parseInt(m.group(5))));
     }
 
     private static void evaluate(Notice n) {
@@ -280,11 +303,21 @@ public final class LootAlerts {
     // The stand-in is a supplier, not an Item: naming Items here would load the item registry
     // with this class, and the plain unit checks (no game running) load this class too.
     private record Preview(String label, String tier, String item, int colour, java.util.function.Supplier<net.minecraft.world.item.Item> standIn, boolean glint) { }
+    /** The first SCENES previews are the drops with scenes; the command offers them by name. */
+    private static final int SCENES = 11;
     private static final List<Preview> PREVIEWS = List.of(
             new Preview("Necron's Handle", "LEGENDARY", "Necron's Handle", 0xFFAA00, () -> Items.STICK, true),
             new Preview("Phoenix", "LEGENDARY", "[Lvl 100] Phoenix", 0xFFAA00, () -> Items.FIRE_CHARGE, false),
             new Preview("Golden Egg", "RNGESUS", "Golden Egg", 0xFFAA00, () -> Items.DRAGON_EGG, true),
             new Preview("Void Core", "CRAZY RARE", "Void Core", 0xFF55FF, () -> Items.HEART_OF_THE_SEA, true),
+            new Preview("Warden Heart", "LEGENDARY", "Warden Heart", 0xFFAA00, () -> Items.SCULK_CATALYST, true),
+            new Preview("Warden Core", "LEGENDARY", "Warden Core", 0xFFAA00, () -> Items.ECHO_SHARD, true),
+            new Preview("Frozen Core Dragon", "RNGESUS", "Frozen Core", 0xFFAA00, () -> Items.HEART_OF_THE_SEA, true),
+            // Warden Heart plays one of these two at random; each can also be previewed on its own.
+            new Preview("Warden Heart Meter", "LEGENDARY", "Warden Heart", 0xFFAA00, () -> Items.SCULK_CATALYST, true),
+            new Preview("Warden Heart Cache", "LEGENDARY", "Warden Heart", 0xFFAA00, () -> Items.SCULK_CATALYST, true),
+            new Preview("Judgement Core", "LEGENDARY", "Judgement Core", 0xFFAA00, () -> Items.END_CRYSTAL, true),
+            new Preview("Frozen Core", "RNGESUS", "Frozen Core", 0xFFAA00, () -> Items.HEART_OF_THE_SEA, true),
             new Preview("RNGesus", "RNGESUS", "[Lvl 1] Ender Dragon", 0xFFAA00, () -> Items.DRAGON_HEAD, false),
             new Preview("Mythic", "MYTHIC", "Example mythic drop", 0xFF55FF, () -> Items.DIAMOND, false),
             new Preview("Legendary", "LEGENDARY", "Example legendary drop", 0xFFAA00, () -> Items.DIAMOND, false),
@@ -301,7 +334,7 @@ public final class LootAlerts {
      * its tier from the drop list, or plays as a plain drop when it is not listed.
      */
     private static Preview named(String typed) {
-        for (Preview p : PREVIEWS.subList(0, 4)) if (p.label().equalsIgnoreCase(typed.trim())) return p;
+        for (Preview p : PREVIEWS.subList(0, SCENES)) if (p.label().equalsIgnoreCase(typed.trim())) return p;
         Drops.Known known = Drops.known().stream().filter(k -> k.name().equalsIgnoreCase(typed.trim())).findFirst().orElse(null);
         String name = known == null ? typed.trim() : known.name();
         if (name.toLowerCase(Locale.ROOT).endsWith("(pet)")) {
@@ -320,6 +353,10 @@ public final class LootAlerts {
         boolean rainbow = DropAlertRules.rank(p.tier()) == 4;
         clearPopup();
         DropAlertVisuals.popup(p.tier(), p.item(), p.colour(), rainbow);
+        DropAlertVisuals.previewCredit(p.item());
+        if (p.label().equals("Frozen Core Dragon")) { DropAlertVisuals.rollFrostAlt(); DropAlertVisuals.frostDragonPreview(); }
+        if (p.label().equals("Warden Heart Meter")) DropAlertVisuals.revPreview(2);
+        else if (p.label().equals("Warden Heart Cache")) DropAlertVisuals.revPreview(3);
         if (flash) DropAlertVisuals.flash(p.colour(), rainbow);
         if (toast) Toast.drop("Preview: " + p.item(), "Example drop · no reward recorded", p.colour());
         if (DropScene.pick(p.item()) == null) playSound();

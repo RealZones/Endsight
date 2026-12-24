@@ -6,6 +6,8 @@ import com.endsight.ui.Keybinds;
 import com.endsight.ui.Palette;
 import com.endsight.ui.Setting;
 import com.endsight.ui.Theme;
+import com.endsight.ui.Starlight;
+import com.endsight.hud.HudFocus;
 import net.fabricmc.loader.api.FabricLoader;
 
 import java.io.IOException;
@@ -76,6 +78,15 @@ public final class Config {
         migrate(p);
 
         registry.loadBrowserState(p);
+        Starlight.motion = !"false".equals(p.getProperty("interface.motion"));
+        Starlight.sound = !"false".equals(p.getProperty("interface.sound"));
+        Starlight.home = !"false".equals(p.getProperty("interface.home"));
+        HudFocus.enabled = !"false".equals(p.getProperty("focus.enabled"));
+        HudFocus.expanded = Boolean.parseBoolean(p.getProperty("focus.expanded"));
+        HudFocus.pins.clear();
+        for (String id : p.getProperty("focus.pins", "").split(",")) if (!id.isBlank()) HudFocus.pins.add(id);
+        try { HudFocus.opacity = Math.clamp(Integer.parseInt(p.getProperty("focus.opacity", "82")), 0, 100); }
+        catch (NumberFormatException ignored) { HudFocus.opacity = 82; }
         Theme.menuStyle(p.getProperty("menuStyle", "Pages"));
         try { Theme.panelOpacity(Float.parseFloat(p.getProperty("menuOpacity", Float.toString(Theme.DEFAULT_OPACITY)))); }
         catch (NumberFormatException keepDefault) { }
@@ -183,6 +194,14 @@ public final class Config {
         Properties p = new Properties();
         p.setProperty("configVersion", String.valueOf(VERSION));
         registry.saveBrowserState(p);
+        p.setProperty("interface.motion", String.valueOf(Starlight.motion));
+        p.setProperty("interface.sound", String.valueOf(Starlight.sound));
+        p.setProperty("interface.home", String.valueOf(Starlight.home));
+        p.setProperty("focus.enabled", String.valueOf(HudFocus.enabled));
+        p.setProperty("focus.expanded", String.valueOf(HudFocus.expanded));
+        p.setProperty("focus.opacity", String.valueOf(HudFocus.opacity));
+        p.setProperty("focus.pins", String.join(",", HudFocus.pins));
+        p.setProperty("bind." + HudFocus.DETAILS, String.valueOf(Keybinds.get(HudFocus.DETAILS)));
         p.setProperty("palette", Theme.palette().name());
         p.setProperty("menuOpacity", Float.toString(Theme.panelOpacity()));
         p.setProperty("menuStyle", Theme.menuStyle());

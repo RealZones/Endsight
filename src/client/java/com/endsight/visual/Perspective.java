@@ -27,7 +27,7 @@ public final class Perspective {
 
     public static Module module() {
         return new Module("visual.perspective", "Free Look",
-                "Third person where the mouse moves the camera, not you.", "Visual",
+                "The mouse moves the camera, not you.", "Visual",
                 () -> on, Perspective::set, List.of());
     }
 

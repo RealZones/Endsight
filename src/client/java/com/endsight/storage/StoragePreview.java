@@ -98,7 +98,7 @@ public final class StoragePreview {
                 concat(List.of(
                         new Setting.Section("Preview"),
                         new Setting.Toggle("All-page overview",
-                                "Browse remembered pages while moving items in the open PV and your inventory.",
+                                "See every page you have opened at once.",
                                 () -> overview, v -> overview = v),
                         StorageOverview.opacitySetting(),
                         new Setting.Toggle("Snapshot on close",
@@ -299,6 +299,10 @@ public final class StoragePreview {
      * be catching drags where nothing is drawn.
      */
     static int[] boundsAt(int gridLeft, int windowTop, int rows, int screenW, int screenH) {
+        return boundsAt(gridLeft,windowTop,rows,screenW,screenH,offsetX,offsetY);
+    }
+
+    static int[] boundsAt(int gridLeft, int windowTop, int rows, int screenW, int screenH, int offsetX, int offsetY) {
         int w = PageSnapshot.COLS * CELL + PAD * 2;
         int h = PAD + HEADER + rows * CELL + PAD;
 

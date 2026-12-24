@@ -134,6 +134,15 @@ public final class ProfileViewChecks {
         yes(ProfileBestiary.group("DUNGEON_ZOMBIE_SOLDIER").equals("Dungeons") && ProfileBestiary.group("DUNGEON_WITHERMANCER").equals("Dungeons"),"All dungeon families share their own category");
         for(String id:List.of("VOIDGLOOM_SERAPH_MOB","RIFTBORN_SERAPH","VOIDCRAZED_MANIAC","VOIDLING_DEVOTEE","RIFT_SLIMELING","REVENANT_HORROR_MOB"))
             yes(ProfileBestiary.group(id).equals("Slayer"),"Slayer family: "+id);
+        JsonObject voidbound=new JsonObject();
+        voidbound.addProperty("NIHIL",1); voidbound.addProperty("VOIDBOUND_III",1); voidbound.addProperty("ENDERMAULER",5); voidbound.addProperty("VOIDBOUND_I",4);
+        var voidboundRows=ProfileBestiary.metrics("Slayer",voidbound);
+        yes(ProfileBestiary.group("ENDERMAULER").equals("Slayer") && ProfileBestiary.group("NIHIL").equals("Slayer")
+                && ProfileBestiary.voidboundTier("ENDERMAULER")==4 && ProfileBestiary.voidboundTier("NIHIL")==5 && ProfileBestiary.voidboundTier("ENDERLING")==0
+                && SlayerProgress.voidboundXp(SlayerProgress.voidboundKills(JsonParser.parseString("{\"VOIDBOUND_I\":{\"kills\":1},\"VOIDBOUND_II\":{\"kills\":1},\"VOIDBOUND_III\":{\"kills\":1},\"ENDERMAULER\":{\"kills\":5},\"NIHIL\":{\"kills\":0}}").getAsJsonObject()))==4110
+                && SlayerProgress.level(4110)==4 && SlayerProgress.toNext(4110)==890 && SlayerProgress.level(10)==1 && SlayerProgress.toNext(10)==5
+                && SlayerProgress.level(5000)==5 && SlayerProgress.level(5_000_000)==9 && SlayerProgress.toNext(5_000_000)==0
+                && voidboundRows.stream().map(ProfileViewData.Metric::label).toList().equals(List.of("Voidbound I","Voidbound III","Endermauler","Nihil")),"Voidbound tiers 1-5 file as Slayer, in tier order");
         var other=groups.stream().filter(g -> g.name().equals("Other")).findFirst().orElseThrow();
         yes(ProfileBestiary.metrics(other.name(),other.values()).stream().map(ProfileViewData.Metric::key).toList().equals(List.of("THE_DISTURBED","GOOP")),"Other starts with Disturbed and Goop");
         yes(groups.stream().mapToInt(g -> g.values().size()).sum()==values.size(),"Grouping never hides a recorded mob");

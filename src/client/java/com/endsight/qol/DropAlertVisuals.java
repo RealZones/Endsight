@@ -13,6 +13,8 @@ public final class DropAlertVisuals {
     private static int flashColour, popupColour;
     private static boolean popupRainbow;
     private static String heading = "", item = "";
+    private static long creditFor;
+    private static String creditItem = "";
     private static DropScene.Theme scene;
     /** How far into the scene its sound cues have been played, so each plays once. */
     private static long soundUpTo;
@@ -25,15 +27,110 @@ public final class DropAlertVisuals {
         flashColour = colour;
     }
 
+    /**
+     * Who found a drop and where, from Dragsim's lobby line ("WOW! [MVP+] Name found a Judgement
+     * Core from the Riftborn Seraph [streak 5]!"). That line can come before or after our own
+     * drop line, so a credit that arrives first waits a few seconds for its pop-up.
+     */
+    record Credit(String rank, int rankColour, String player, String source, int streak) { }
+    private static Credit credit, pending;
+    private static String pendingItem = "";
+    private static long pendingAt;
+
+    static Credit credit() { return credit; }
+
+    static void credited(String drop, Credit c) {
+        long now = clock.getAsLong();
+        if (scene != null && now - popupAt < 8_000 && DropAlertRules.clean(item).endsWith(DropAlertRules.clean(drop))) {
+            credit = c;
+            // Frozen Core's scene depends on where it came from. If the lobby line says so a
+            // moment after the scene started, switch to the right one while it is still opening.
+            boolean dragon = fromDragon(c);
+            if (scene.kind() == DropScene.Kind.FROZEN && dragon != frostDragon && now - popupAt < 400) {
+                frostDragon = dragon;
+                if (dragon) rollFrostAlt();
+                popupAt = now; soundUpTo = -1;
+                popupUntil = popupAt + (dragon ? frostAltLength() : FrostScene.LENGTH);
+            }
+        }
+        else { pending = c; pendingItem = drop; pendingAt = now; }
+    }
+
+    /**
+     * Frozen Core comes from the Ritual Altar (a sacrifice: FrostScene) or from a dragon; Fear
+     * asked for the scene to match where it came from. The source is the lobby line's; without
+     * one it is the altar's, its usual source. A dragon's Frozen Core plays the geode or the
+     * aurora at random, a fresh roll each drop: Fear liked both and wanted both used (the
+     * dragon-breath scene they replaced was rejected outright).
+     */
+    private static boolean frostDragon;
+    /** The dragon Frozen Core's scene this drop: 0 the geode (GeodeScene), 1 the aurora (AuroraScene). */
+    static int frostAlt;
+
+    static void rollFrostAlt() { frostAlt = java.util.concurrent.ThreadLocalRandom.current().nextInt(2); }
+
+    private static int frostAltLength() { return frostAlt == 1 ? AuroraScene.LENGTH : GeodeScene.LENGTH; }
+
+    private static boolean fromDragon(Credit c) { return c != null && c.source().toLowerCase(java.util.Locale.ROOT).contains("dragon"); }
+
+    /** The preview of the second scene. */
+    static void frostDragonPreview() {
+        if (credit != null) credit = new Credit(credit.rank(), credit.rankColour(), credit.player(), "Protector Dragon", 0);
+        frostDragon = true;
+        popupUntil = popupAt + frostAltLength();
+    }
+
+    /** The preview has no lobby line, so it shows a likely one. */
+    static void previewCredit(String drop) {
+        String n = drop.toLowerCase(java.util.Locale.ROOT);
+        String source = n.contains("judgement") ? "Riftborn Seraph" : n.contains("frozen") ? "Ritual Altar" : n.contains("warden core") ? "Warden" : n.contains("warden") ? "Atoned Horror" : "";
+        if (credit != null) credit = new Credit(credit.rank(), credit.rankColour(), credit.player(), source, 0);
+    }
+
     static void popup(String tier, String name, int colour, boolean rainbow) {
         // Four special items get a full scene; every other drop keeps the plain words.
         scene = DropScene.pick(name);
+        RevScene.style = 0;
         heading = scene != null ? DropScene.heading(tier)
                 : "✦ " + (tier.isBlank() ? "DROP" : tier.toUpperCase(java.util.Locale.ROOT) + " DROP") + " ✦";
         item = name; popupColour = colour; popupRainbow = rainbow;
         popupAt = clock.getAsLong();
+        var player = Minecraft.getInstance().player;
+        // Warden Heart has only one source, so it is known even before the lobby line.
+        String low = name.toLowerCase(java.util.Locale.ROOT);
+        String only = low.contains("warden heart") ? "Atoned Horror" : low.contains("warden core") ? "Warden" : "";
+        // The same drop's second call (once its item lands) keeps the credit; a new drop starts fresh.
+        boolean sameDrop = popupAt - creditFor <= 8_000 && name.equals(creditItem);
+        if (credit == null || !sameDrop)
+            credit = new Credit("", 0, player == null ? "" : player.getName().getString(), only, 0);
+        if (pending != null && popupAt - pendingAt < 8_000 && DropAlertRules.clean(name).endsWith(DropAlertRules.clean(pendingItem))) {
+            credit = pending; pending = null;
+        }
+        creditFor = popupAt; creditItem = name;
         soundUpTo = -1;
-        popupUntil = popupAt + (scene != null ? DropScene.LENGTH : 2_000);
+        popupUntil = popupAt + (scene != null ? DropScene.length(scene) : 2_000);
+        // Warden Heart plays one of two scenes at random, the RNG meter or the Crypt Cache
+        // (RevScene); Fear picked both and wanted it to be a surprise which. The same drop's
+        // second call keeps the one already picked.
+        if (scene != null && scene.kind() == DropScene.Kind.WARDEN_CORE) popupUntil = popupAt + CoreScene.LENGTH;
+        if (scene != null && scene.kind() == DropScene.Kind.EGG) popupUntil = popupAt + EggScene.LENGTH;
+        if (scene != null && scene.kind() == DropScene.Kind.FROZEN) {
+            frostDragon = fromDragon(credit);
+            if (frostDragon) rollFrostAlt();
+            popupUntil = popupAt + (frostDragon ? frostAltLength() : FrostScene.LENGTH);
+        }
+        if (scene != null && scene.kind() == DropScene.Kind.WARDEN) {
+            if (!sameDrop || wardenPick == 0) wardenPick = java.util.concurrent.ThreadLocalRandom.current().nextBoolean() ? 2 : 3;
+            revPreview(wardenPick);
+        }
+    }
+
+    private static int wardenPick;
+
+    /** Switch the pop-up just started to one of the Warden Heart scenes (RevScene): 2 the RNG meter, 3 the Crypt Cache. */
+    static void revPreview(int style) {
+        RevScene.style = style;
+        popupUntil = popupAt + RevScene.length();
     }
 
     static int rainbow(long now) { return Mth.hsvToRgb(Math.floorMod(now, 1_800) / 1_800f, .75f, 1f); }
@@ -60,6 +157,40 @@ public final class DropAlertVisuals {
         int colour = popupRainbow ? rainbow(now) : popupColour;
         long since = now - popupAt;
         if (scene != null) {
+            if (RevScene.style != 0) {
+                // A test Warden Heart scene: its own sound and frame, nothing of DropScene's.
+                if (LootAlerts.soundOn()) DropSceneSound.playRev(RevScene.style, soundUpTo, since);
+                soundUpTo = since;
+                RevScene.draw(g, mc.font, heading, item, LootAlerts.sceneItem(), since, width, height);
+                return;
+            }
+            if (scene.kind() == DropScene.Kind.FROZEN) {
+                // Frozen Core's scenes draw their whole frame themselves: the altar's or the second one.
+                if (LootAlerts.soundOn()) {
+                    if (frostDragon) DropSceneSound.playFrostAlt(frostAlt, soundUpTo, since);
+                    else DropSceneSound.play(scene.kind(), soundUpTo, since);
+                }
+                soundUpTo = since;
+                boolean flashes = !mc.options.hideLightningFlash().get();
+                if (frostDragon && frostAlt == 1) AuroraScene.draw(g, mc.font, heading, item, LootAlerts.sceneItem(), since, width, height, flashes);
+                else if (frostDragon) GeodeScene.draw(g, mc.font, heading, item, LootAlerts.sceneItem(), since, width, height, flashes);
+                else FrostScene.draw(g, mc.font, heading, item, LootAlerts.sceneItem(), since, width, height, !mc.options.hideLightningFlash().get());
+                return;
+            }
+            if (scene.kind() == DropScene.Kind.EGG) {
+                // Golden Egg's coin avalanche (EggScene) draws its whole frame itself.
+                if (LootAlerts.soundOn()) DropSceneSound.playEgg(soundUpTo, since);
+                soundUpTo = since;
+                EggScene.draw(g, mc.font, heading, item, LootAlerts.sceneItem(), since, width, height, !mc.options.hideLightningFlash().get());
+                return;
+            }
+            if (scene.kind() == DropScene.Kind.WARDEN_CORE) {
+                // Warden Core's scene (CoreScene) draws its whole frame itself.
+                if (LootAlerts.soundOn()) DropSceneSound.play(scene.kind(), soundUpTo, since);
+                soundUpTo = since;
+                CoreScene.draw(g, mc.font, heading, item, LootAlerts.sceneItem(), since, width, height, !mc.options.hideLightningFlash().get());
+                return;
+            }
             if (LootAlerts.soundOn()) DropSceneSound.play(scene.kind(), soundUpTo, since);
             soundUpTo = since;
             DropScene.draw(g, mc.font, scene, heading, item, LootAlerts.sceneItem(), now, since, width, height);

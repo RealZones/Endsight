@@ -55,7 +55,7 @@ public final class IcePath {
     private IcePath() { }
 
     public static Module module() {
-        return new Module(ID, "Ice Path", "Draws the full silverfish route, highlighting the next slide.",
+        return new Module(ID, "Ice Path", "Draws the route and the next slide.",
                 "Dungeons", () -> enabled, value -> { enabled = value; if (!value) reset(); }, List.of());
     }
 

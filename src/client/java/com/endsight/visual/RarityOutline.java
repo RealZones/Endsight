@@ -43,12 +43,12 @@ public final class RarityOutline {
 
     public static Module module() {
         return new Module("visual.rarity", "Rarity Outlines",
-                "Rarity colour round every item, in windows and on the hotbar.", "Visual",
+                "Rarity colour round every item.", "Visual",
                 () -> enabled, v -> enabled = v,
                 List.of(
-                        new Setting.Choice("Style", "Corners, an outline, a pixel background or an underline.",
+                        new Setting.Choice("Style", "Corners, outline, background or underline.",
                                 STYLES, () -> style, v -> style = v),
-                        new Setting.Slider("Opacity", "How solid the rarity highlight is.",
+                        new Setting.Slider("Opacity", "How solid the outline is.",
                                 0.2, 1, 0.05, () -> opacity, v -> opacity = v, "")));
     }
 

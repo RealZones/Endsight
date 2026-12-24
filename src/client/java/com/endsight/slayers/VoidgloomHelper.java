@@ -47,7 +47,7 @@ import java.util.regex.Pattern;
  * moving boss read as a HUD glitch rather than an outline.
  *
  * The Nukekubi heads are marked too, box filled solid and a tracer to each, but only
- * while your own boss is up: no head has ever been caught in an entity dump, so they
+ * while your own boss is up: what a head really is has never been confirmed, so they
  * are taken to be what a head is on every server that has copied this fight - an
  * armour stand wearing a player head - or anything named for them. Outside your fight
  * nothing is looked for, which is what keeps a decorative head in the End from
@@ -144,7 +144,7 @@ public final class VoidgloomHelper {
                                 () -> beamsPopup, v -> beamsPopup = v),
                         new Setting.Section("Server popups"),
                         new Setting.Toggle("Hide phase titles",
-                                "Hide the server's mid-screen titles, like anchor and dagger, while your boss is up.",
+                                "Hides the server's big titles during the boss.",
                                 () -> hideServerTitles, v -> hideServerTitles = v),
                         new Setting.Toggle("Use theme color",
                                 "Match the beams to your Endsight accent.",
@@ -152,7 +152,7 @@ public final class VoidgloomHelper {
                         new Setting.Color("Beam color",
                                 "Used when theme color is off.",
                                 () -> beamColor, v -> beamColor = v),
-                        new Setting.Slider("Beam width", "Thickness of the radiation beams.",
+                        new Setting.Slider("Beam width", "Thickness of the beams.",
                                 2, 8, 0.5, () -> beamWidth,
                                 v -> beamWidth = Double.isFinite(v) ? Mth.clamp(v, 2, 8) : 4.5, "px")),
                         Summons.settings().stream()).toList());
@@ -210,7 +210,7 @@ public final class VoidgloomHelper {
         int w = (int) Math.max(font.width(big) * scale, font.width(small)) + 8;
         int h = (int) (9 * scale) + 14;
         if (g != null) {
-            int colour = shield ? 0xFF55FFFF : 0xFFFF5555;
+            int colour = shield ? Draw.lerp(Theme.accent(),Theme.text(),.18f) : Theme.neg();
             var pose = g.pose();
             pose.pushMatrix();
             pose.translate(x + w / 2f, y);
@@ -232,7 +232,7 @@ public final class VoidgloomHelper {
     /**
      * Your boss, and only yours.
      *
-     * The name tag carries no owner - the dump shows "☠ Voidgloom Seraph IV 2.5B/2.5B❤
+     * The name tag carries no owner - it reads "☠ Voidgloom Seraph IV 2.5B/2.5B❤
      * Radiation", nothing like the "(Fear's soul)" the devotees get - so ownership
      * cannot be read off the entity. What can be read is timing and place: your boss
      * spawns at your feet in the second after YOUR "SLAYER BOSS SPAWNING" line, which

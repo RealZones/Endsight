@@ -54,7 +54,7 @@ public final class DungeonMapOverlayChecks {
         for (int y = 10; y < 26; y++) for (int x = 10; x < 46; x++)
             longRoom[y * 128 + x] = MapColor.PODZOL.getPackedId(MapColor.Brightness.HIGH);
         check(DungeonRooms.find(longRoom, 40, 18, DungeonRooms.Kind.TRAP) == null,
-                "the bright brown long room in the recording cannot acquire a trap label");
+                "the bright brown long room in the run cannot acquire a trap label");
         for (int y = 10; y < 26; y++) for (int x = 10; x < 46; x++)
             longRoom[y * 128 + x] = MapColor.COLOR_ORANGE.getPackedId(MapColor.Brightness.HIGH);
         check(DungeonRooms.find(longRoom, 40, 18, DungeonRooms.Kind.TRAP) == null,

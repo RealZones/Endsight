@@ -27,7 +27,7 @@ public final class StorageOverviewChecks {
         check(StorageOverview.menuPage("Storage Page 8", "minecraft:purple_stained_glass_pane",
                 java.util.List.of("Click to view this storage page!", "Click to purchase this page"), 42)
                         .access() == StorageOverview.PageAccess.LOCKED,
-                "purchase and unlock actions are never automated");
+                "a locked page is never clicked");
         check(StorageOverview.menuPage("Storage Page 8", "minecraft:purple_stained_glass_pane",
                 java.util.List.of("Unlocked", "Click to open!"), 42).access() == StorageOverview.PageAccess.OPEN,
                 "unlocked status is not mistaken for a locked action");

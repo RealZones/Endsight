@@ -42,8 +42,7 @@ import java.util.Set;
  * client - and the first version, glow only, showed Fear nothing at all. The box goes round
  * the head the stand wears, or round whatever sits under a bare label.
  *
- * The box is hidden by walls like anything else. Fear wants the key easier to see, not seen
- * through the dungeon: a highlight that shows through walls is ESP, and that is a cheat.
+ * The box is hidden by walls like anything else: it makes a key in view easier to spot.
  */
 public final class KeyAlert {
     private static final String ID = "dungeon.keys";
@@ -70,7 +69,7 @@ public final class KeyAlert {
     private KeyAlert() { }
 
     public static Module module() {
-        return new Module(ID, "Key Alerts", "Alerts when a Wither or Blood Key drops and outlines it.", "Dungeons",
+        return new Module(ID, "Key Alerts", "When a Wither or Blood Key drops.", "Dungeons",
                 () -> enabled, value -> { enabled = value; if (!value) marks.clear(); }, List.of(
                 new Setting.Toggle("Outline keys", "Box the key so it is easier to spot.",
                         () -> highlight, value -> highlight = value)));

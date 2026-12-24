@@ -60,9 +60,9 @@ public final class GoopFarm {
 
     public static Module module() {
         return new Module(ID, "Goop Farming",
-                "Watcher and Defender kills, Goop and profit per hour in the Rift.", "Trackers",
+                "Rift kills, Goop and profit per hour.", "Trackers",
                 () -> on, v -> on = v,
-                List.of(new Setting.Choice("Prices", "Market price for items you have not priced yourself.",
+                List.of(new Setting.Choice("Prices", "For items you have not priced yourself.",
                         com.endsight.qol.NpcPrices.MARKET_MODES, () -> prices, v -> prices = v),
                         new Setting.Action("Reset session", "Zero the counts and the clock.", "Reset", GoopFarm::reset)));
     }

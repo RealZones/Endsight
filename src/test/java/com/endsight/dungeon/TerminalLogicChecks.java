@@ -93,14 +93,14 @@ public final class TerminalLogicChecks {
         melody = melody(4, 4, 1);
         check(TerminalLogic.solve("Click the button on time!", 54, melody).hints().equals(List.of(new TerminalLogic.Hint(16, 1, LEFT))),
                 "recorded Melody clicks the first button when the mover reaches the marked column");
-        // The first Melody of the 22:35 recording after its first track: row one all lime,
+        // The first Melody of the 22:35 run after its first track: row one all lime,
         // the markers moved to column one, the mover in row two. Six lime panes, one mover.
         melody = melody(1, 1, 2);
         for (int col = 1; col <= 5; col++) put(melody, 9 + col, "lime_stained_glass_pane", "", 1, false);
         put(melody, 16, "lime_terracotta", "", 1, false);
         check(TerminalLogic.solve("Click the button on time!", 54, melody).hints().equals(List.of(new TerminalLogic.Hint(25, 1, LEFT))),
                 "a finished track is not a mover; the second track's button is next");
-        // The same-colour board from that recording: lime, not green, is the fourth colour.
+        // The same-colour board from that run: lime, not green, is the fourth colour.
         List<TerminalLogic.Cell> lime = background(45);
         String[] recorded = {"yellow", "blue", "orange", "orange", "blue", "yellow", "lime", "orange", "red"};
         for (int i = 0; i < 9; i++) put(lime, RUBIX[i], recorded[i] + "_stained_glass_pane", "", 1, false);

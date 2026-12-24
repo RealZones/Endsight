@@ -92,14 +92,14 @@ public final class GoopTracker {
     }
 
     public static Module module() {
-        return new Module(ID, "Goop Tracker", "Your Goop fights, pay and loot; /drops goop lists them.",
+        return new Module(ID, "Goop Tracker", "Your fights, pay and loot. /drops goop too.",
                 "The End", () -> enabled, v -> {
                     advanceSessionClock(System.currentTimeMillis());
                     enabled = v;
                 }, List.of(
                 new Setting.Choice("Period", "Show this session or saved totals.", List.of("Session", "All Time"),
                         () -> period, v -> period = v),
-                new Setting.Choice("Prices", "Market price for items you have not priced yourself.",
+                new Setting.Choice("Prices", "For items you have not priced yourself.",
                         com.endsight.qol.NpcPrices.MARKET_MODES, () -> prices, v -> prices = v),
                 new Setting.Action("Drop prices", "Set what each drop and a Goop are worth.", "Edit",
                         com.endsight.dragons.DropPricesScreen::openGoop),
@@ -123,9 +123,9 @@ public final class GoopTracker {
                 if (bounds == null) return true;
                 float scale = HudLayout.scale(ID);
                 int labelW = mc.font.width(state());
-                double right = bounds[0] + bounds[2] - TrackerHud.PAD * scale;
+                double right = bounds[0] + bounds[2] - TrackerHud.padding() * scale;
                 if (click.x() < right - (labelW + 2) * scale || click.x() >= right + 2 * scale
-                        || click.y() < bounds[1] || click.y() >= bounds[1] + TrackerHud.HEADER_H * scale) return true;
+                        || click.y() < bounds[1] || click.y() >= bounds[1] + TrackerHud.headerHeight() * scale) return true;
                 period = period.equals("All Time") ? "Session" : "All Time";
                 com.endsight.Config.save(com.endsight.EndsightClient.registry());
                 return false;

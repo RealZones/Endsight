@@ -23,11 +23,17 @@ public final class RecipesVisualTest implements FabricClientGameTest {
             context.waitTicks(40);                       // icons load once the level is up
             context.setScreen(() -> new InventoryScreen(net.minecraft.client.Minecraft.getInstance().player));
             context.waitTicks(10);
-            for (String c : new String[]{null, "Dungeons", "Rift"}) {
+            for (String c : new String[]{null, "Combat", "Slayer", "Dungeons", "Rift", "Mining", "Fishing", "Mayors", "Accessories", "Pets & Utility"}) {
                 context.runOnClient(mc -> show(c));
                 context.waitTicks(5);
-                context.takeScreenshot("recipes-" + (c == null ? "all" : c.toLowerCase()));
+                context.takeScreenshot("recipes-" + (c == null ? "all" : c.toLowerCase().replace(' ', '-')));
             }
+            // At GUI scale 4 full-size category buttons ran off the bottom of the screen.
+            context.runOnClient(mc -> { mc.options.guiScale().set(4); mc.resizeGui(); });
+            context.waitTicks(5);
+            context.takeScreenshot("recipes-scale-4");
+            context.runOnClient(mc -> { mc.options.guiScale().set(2); mc.resizeGui(); show(null); });
+            context.waitTicks(5);
             // A recipe's tooltip for an item with Dragsim's tooltip font in its lore (every
             // recipe added after the wipe has it). It must keep that font: drawn as plain text
             // it was a screen-wide row of missing-glyph boxes. With Dragsim's pack loaded in
@@ -41,6 +47,27 @@ public final class RecipesVisualTest implements FabricClientGameTest {
                 if (!font) throw new AssertionError("the tooltip lost Dragsim's font: " + lines);
             });
             context.takeScreenshot("recipes-tooltip-new-lore");
+            context.runOnClient(mc -> show("Mayors"));
+            context.waitTicks(6);
+            clickCell(context, "[Lvl 1] Ladon", false);
+            clickCell(context, "[Lvl 1] Ladon (Mythic)", true);
+            context.runOnClient(mc -> {
+                if (!"[Lvl 1] Ladon (Mythic)".equals(get("openRecipe")))
+                    throw new AssertionError("Mythic icon selected " + get("openRecipe"));
+            });
+            context.getInput().setCursorPos(700, 400);
+            context.waitTicks(3);
+            context.takeScreenshot("recipes-ladon-mythic");
+            context.runOnClient(mc -> {
+                try { field("fullCost").setBoolean(null, true); }
+                catch (IllegalAccessException e) { throw new AssertionError(e); }
+            });
+            context.waitTicks(3);
+            context.takeScreenshot("recipes-ladon-full");
+            context.runOnClient(mc -> {
+                try { field("fullCost").setBoolean(null, false); }
+                catch (IllegalAccessException e) { throw new AssertionError(e); }
+            });
             // A recipe's X closes it whether the grid is out or tucked away. With the grid
             // tucked the recipe box still draws (a recipe opened from the accessory list is
             // read that way), but the click handler gave up on the hidden grid before it
@@ -114,6 +141,27 @@ public final class RecipesVisualTest implements FabricClientGameTest {
 
     private static Object get(String name) {
         try { return field(name).get(null); } catch (IllegalAccessException e) { throw new AssertionError(e); }
+    }
+
+    private static void clickCell(ClientGameTestContext context, String name, boolean tier) {
+        int[] pos = context.computeOnClient(mc -> {
+            try {
+                var frame = Recipes.class.getDeclaredMethod("frame",
+                        net.minecraft.client.gui.screens.inventory.AbstractContainerScreen.class);
+                frame.setAccessible(true);
+                Object f = frame.invoke(null, mc.screen);
+                var grid = (RecipeGrid) get("grid");
+                for (var cell : grid.pages.get((int) get("page")).cells) {
+                    if (cell.key().equals(name) && cell.tier() == tier)
+                        return new int[]{part(f, "gridX") + cell.x() + 10, part(f, "gridY") + cell.y() + 10};
+                }
+                throw new AssertionError("Missing grid icon " + name);
+            } catch (ReflectiveOperationException e) { throw new AssertionError(e); }
+        });
+        context.getInput().setCursorPos(pos[0] * 2, pos[1] * 2);
+        context.waitTicks(1);
+        context.getInput().pressMouse(0);
+        context.waitTicks(7);
     }
 
     private static void setShown(boolean out) {

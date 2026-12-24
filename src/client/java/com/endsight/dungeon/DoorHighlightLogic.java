@@ -50,7 +50,7 @@ final class DoorHighlightLogic {
 
     /**
      * A door is exactly these blocks: 3 across and 3 deep round its slot, y 69 to 72. Every
-     * door opened in his two 2026-11-09 recordings cleared that block and nothing else, 36
+     * door opened in two runs on 2026-11-09 cleared that block and nothing else, 36
      * blocks at once. The first version looked in a band from 64 to 78 and two blocks either
      * side, and live it boxed a door twice its height: Dragsim builds coal round its doorways
      * too, which that swallowed - and which, staying put once the door opened, would have

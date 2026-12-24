@@ -12,7 +12,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/menu.png" width="860" alt="The Endsight menu open on the Inventory page">
+  <img src="docs/menu.png" width="860" alt="The Endsight menu open on the Starfall Tracker">
 </p>
 
 <br>
@@ -52,6 +52,18 @@ Endsight is on [Modrinth](https://modrinth.com/mod/endsight) too.
       <img src="docs/profile.png" width="100%" alt="A player's profile: net worth, gear, skills and slayers">
       <h3>Profile viewer</h3>
       <code>/pv &lt;player&gt;</code> shows anyone's net worth, gear, pets, storage, progress and bestiary.
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <img src="docs/starfall.png" width="100%" alt="The Starfall page: runs, stars, creatures and loot">
+      <h3>Starfall Tracker</h3>
+      Stars, creatures, bosses, loot and the kills left on every guarantee. <code>/esstarfall</code> opens it.
+    </td>
+    <td width="50%" valign="top">
+      <img src="docs/recipes.png" width="100%" alt="The recipe browser beside the inventory">
+      <h3>Recipes</h3>
+      Every recipe beside your inventory, with what you have, what is missing and what it costs.
     </td>
   </tr>
   <tr>
@@ -101,6 +113,7 @@ Click a section to open it.
 <summary><b>The End</b></summary>
 <br>
 
+- **Starfall Tracker:** stars, creatures, bosses, loot and guarantees, with a cue when you can cast again.
 - **Zealot Tracker:** kills and drops, with session profit and profit an hour.
 - **Boss Drops:** your dragon, Warden and Protector loot. `/drops` prints it in chat.
 - **Dragon tools:** dragon timer, dragon hitboxes and protection for placed eyes.
@@ -120,7 +133,8 @@ Click a section to open it.
 - **Dungeon Map:** a live map of the rooms.
 - **Key alerts:** tells you when a key drops.
 - **Door Highlight:** locked Wither and Blood doors boxed through walls, with an optional tracer to the nearest.
-- **Room puzzles:** Three Weirdos, Tic Tac Toe, Quiz and Ice Path.
+- **Room Glow:** only the mobs in your room glow.
+- **Room puzzles:** Three Weirdos, Tic Tac Toe, Quiz, Ice Path, Ice Fill and Creeper Beams.
 - **Blood Room:** Watcher intro timer and approximate landing markers for observed skull flights.
 - **Livid Highlight:** clone-colored box and tracer for the Livid matching the arena ceiling.
 - **Dungeon Session:** completed runs, total time spent in runs and average time for the current floor this session.
@@ -158,13 +172,27 @@ Click a section to open it.
 </details>
 
 <details>
-<summary><b>Chat</b></summary>
+<summary><b>Alerts</b></summary>
 <br>
 
-- **Loot rolls:** your `/debug` rolls, compact, with close calls and real drops kept.
-- **Ability Spam:** one cooldown line with a count, or none.
-- **Goop and Voidgloom cleanup:** hides Goop boss chat and the Voidgloom fight's narration.
+- **Drop Alerts:** sound and flash for drops worth it to you, with value and tier filters.
+- **Notifications:** bosses, fireballs, full inventory, stash and Goop Bait.
+- **Loot & Debug:** your `/debug` rolls, compact, with close calls and real drops kept.
+- **Chat Spam:** one cooldown line with a count, and no Goop or Voidgloom fight chat.
 - **Copy Chat:** right click a line to copy it.
+
+</details>
+
+<details>
+<summary><b>Visuals</b></summary>
+<br>
+
+- **Camera:** your own third person, and a free look where the mouse moves the camera, not you.
+- **World appearance:** Fullbright, No Fog and an explosion cloud hider.
+- **Damage Numbers:** shorten them, keep crits only, or hide them.
+- **Etherwarp Outline:** boxes the block you will land on.
+- **Animations:** swing style, speed and where your held item sits.
+- **No Item Reset:** your held item stays still when its lore updates, like a drill while mining.
 
 </details>
 
@@ -172,15 +200,7 @@ Click a section to open it.
 <summary><b>General</b></summary>
 <br>
 
-- **Alerts:** bosses, fireballs, full inventory, stash and Goop Bait.
-- **Drop Alerts:** sound and flash for drops worth it to you, with value and tier filters.
 - **Player HUD:** armor, pet, ability cooldowns, and FPS, ping and TPS.
-- **Perspective Mode:** third person where the mouse moves the camera, not you.
-- **World:** Fullbright, No Fog and an explosion cloud hider.
-- **No Item Reset:** your held item stays still when its lore updates, like a drill while mining.
-- **Damage Numbers:** shorten them, keep crits only, or hide them.
-- **Auto Clicker:** hold left click to repeat attacks at a varying rate.
-- **Etherwarp Outline:** boxes the block you will land on.
 - **Command Binds:** a key that sends a command, like `/warp end` on F6.
 - **Discord Presence:** shows Dragsim, your name, area and purse on Discord.
 
@@ -190,10 +210,11 @@ Click a section to open it.
 
 ## Make it yours
 
-- **Keys:** bind any key or mouse button from the Keybinds page. Right click a key to clear it.
+- **Keys:** bind any key or mouse button from the Keys page. Right click a key to clear it.
 - **Prices:** set what any drop is worth, and every profit readout follows.
 - **HUD:** click Edit HUD to drag any readout, or drag it straight from chat. Scroll over one to resize it.
-- **Themes:** seven palettes, and everything follows the one you pick.
+- **Focus HUD:** shows only what fits the activity you are in. Hold **H** for the details, or switch to Classic under Interface.
+- **Themes:** eight palettes, and everything follows the one you pick.
 - **Search:** the search box finds any feature or setting.
 
 | Command | What it does |
@@ -202,6 +223,8 @@ Click a section to open it.
 | `/pv <player>` | Opens a profile |
 | `/drops` | Prints your Boss Drops in chat |
 | `/cache` | Prints your Crypt Caches in chat |
+| `/esstarfall` | Opens your Starfall runs and loot |
+| `/customize` | Restyles the item in your hand |
 
 <br>
 
@@ -233,5 +256,5 @@ Click a section to open it.
 <br>
 
 <p align="center">
-  Built by Fear · No longer maintained · Public domain (Unlicense), use it for anything, see <a href="LICENSE">LICENSE</a>
+  Built by Fear · Public domain (Unlicense), use it for anything, see <a href="LICENSE">LICENSE</a>
 </p>

@@ -216,7 +216,7 @@ public final class Draw {
      * g.text with a String runs ICU's bidirectional pass on every call, for English text,
      * every frame. A profile of the menu had that as a quarter of everything allocated while
      * drawing, and every HUD line was paying it too. The result only depends on the string
-     * and the language, so it is kept; a full map is emptied, since HUD numbers never repeat
+     * and the language, so it is kept; the cache is emptied when full, since HUD numbers never repeat
      * and an eviction order is not worth keeping for them.
      */
     private static FormattedCharSequence ordered(String s) {
@@ -271,6 +271,15 @@ public final class Draw {
     public static java.util.List<String> wrap(Font font, String s,
                                               int maxWidth, int maxLines) {
         java.util.List<String> out = new java.util.ArrayList<>();
+
+        // A line break in the text is a line break here. It used to reach the font as a
+        // character, which drew the little "LF" box in the middle of the Powder page.
+        if (s.indexOf('\n') >= 0) {
+            for (String part : s.split("\n")) {
+                if (out.size() < maxLines) out.addAll(wrap(font, part, maxWidth, maxLines - out.size()));
+            }
+            return out;
+        }
 
         StringBuilder line = new StringBuilder();
 
@@ -337,14 +346,26 @@ public final class Draw {
     }
 
     /**
-     * The on/off switch, 20 by 10. The module rows and the settings pages each drew their
-     * own: one rounded the knob's travel and kept it white, the other truncated it and
-     * faded it from dim. The truncation landed the knob's last unit late, and the same
-     * control looked different depending on where you met it.
+     * The on/off switch, 20 by 10 everywhere: a tinted track with a small knob in the theme
+     * colour, and eight sparks off the knob when it flips. The module rows and the settings
+     * pages once each drew their own, so the same control looked different depending on where
+     * you met it; merging them had dropped the sparks, which only the Playing page drew.
+     *
+     * Off keeps a muted knob, not a dim one: on the menu's dark background a dim knob all but
+     * disappears, and a switch nobody can see does not say it is off.
+     *
+     * @param sparks false for the second copy of a switch that is on screen twice, so only the
+     *               one that was clicked goes off
      */
-    public static void toggle(GuiGraphicsExtractor g, int x, int y, float t) {
-        roundedRect(g, x, y, 20, 10, 5, lerp(Theme.line(), Theme.accent(), t));
-        roundedRect(g, x + 1 + Math.round(10 * t), y + 1, 8, 8, 4, lerp(Theme.dim(), Theme.text(), t));
+    public static void toggle(GuiGraphicsExtractor g, int x, int y, Anim state, boolean sparks) {
+        float t = state.value();
+        roundedRect(g, x, y, 20, 10, 3, alpha(lerp(Theme.dim(), Theme.accent(), t), .32f));
+        roundedRect(g, x + 2 + Math.round(10 * t), y + 2, 6, 6, 1, lerp(Theme.muted(), Theme.accent(), t));
+        if (sparks) Starlight.burst(g, x + (state.flippedOn() ? 15 : 5), y + 5, state.flipAge(), Theme.accent());
+    }
+
+    public static void toggle(GuiGraphicsExtractor g, int x, int y, Anim state) {
+        toggle(g, x, y, state, true);
     }
 
     /**

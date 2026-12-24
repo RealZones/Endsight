@@ -35,7 +35,7 @@ public final class DungeonSession {
     private DungeonSession() { }
 
     public static Module module() {
-        return new Module(ID, "Dungeon Session", "Runs, run time, XP and time to the next Catacombs level, this session.", "Dungeons",
+        return new Module(ID, "Dungeon Session", "Runs, XP and time to your next level.", "Dungeons",
                 () -> enabled, value -> enabled = value, List.of(
                 new Setting.Action("Reset session", "Clear every floor's session totals.", "Reset", () -> { SESSION.resetTotals(); refreshed = 0; baseXp = Double.NaN; readAfter = 0; }),
                 new Setting.Action("Position", "Move the session readout.", "Move", HudPlacementScreen::open)));
@@ -67,11 +67,24 @@ public final class DungeonSession {
                 rows = List.copyOf(rows);
             }
         });
-        HudLayout.register(ID, "Dungeon Session", .02f, .45f, (g, font, x, y, sample) -> HudCard.draw(g, font, x, y,
+        HudLayout.register(ID, "Dungeon Session", .02f, .45f, (g, font, x, y, sample) -> {
+            if (!com.endsight.hud.HudFocus.details()) {
+                String clock = sample ? "21:00" : rows.size() > 1 ? rows.get(1).value() : "0:00";
+                String floor = "Dungeon  " + (sample ? "F2" : state);
+                int w = Math.max(136, font.width(floor) + font.width(clock) + 22);
+                if (g != null) {
+                    com.endsight.hud.HudFocus.frame(g, x, y, w, 21);
+                    com.endsight.ui.Draw.text(g, font, floor, x + 6, y + 6, Theme.accent());
+                    com.endsight.ui.Draw.textRight(g, font, clock, x + w - 6, y + 6, Theme.text());
+                }
+                return new int[]{w, 21};
+            }
+            return HudCard.draw(g, font, x, y,
                 "Dungeons", sample ? "F2" : state, Theme.accent(), sample ? List.of(
                         new HudCard.Row("Session runs", "12"), new HudCard.Row("Time", "21:00"), new HudCard.Row("Average", "1:38"),
                         new HudCard.Row("Session XP", "+14,316"), new HudCard.Row("Catacombs", "18 · 42.6%"),
-                        new HudCard.Row("Level up", "36:40")) : rows, -1));
+                        new HudCard.Row("Level up", "36:40")) : rows, -1);
+        });
         HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("endsight", "dungeon_session"), (g, delta) -> {
             var mc = net.minecraft.client.Minecraft.getInstance();
             if (enabled && SESSION.floor() != null && !mc.options.hideGui && DungeonContext.active()) HudLayout.draw(ID, g, mc.font, false);

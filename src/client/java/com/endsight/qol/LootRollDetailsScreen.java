@@ -129,6 +129,7 @@ public final class LootRollDetailsScreen extends ChatScreen {
         // Native tooltip chrome follows Minecraft's resource pack instead of turning
         // the compact hover into a second Endsight settings panel.
         TooltipRenderUtil.extractTooltipBackground(g, boxX, boxY, boxW, boxH, null);
+        Draw.rect(g,boxX-2,boxY-2,boxW+4,1,Theme.accent());
         int top = boxY, bottom = top + viewportH();
         boolean feedback = System.currentTimeMillis() < copiedUntil;
         for (Row row : rows) {

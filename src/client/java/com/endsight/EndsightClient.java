@@ -53,6 +53,7 @@ import com.endsight.storage.SnapshotStore;
 import com.endsight.storage.ForgeRecipes;
 import com.endsight.storage.MiningSession;
 import com.endsight.storage.CacheTracker;
+import com.endsight.starfall.StarfallTracker;
 import com.endsight.goop.GoopTracker;
 import com.endsight.storage.VoidFragments;
 import com.endsight.storage.Pets;
@@ -155,6 +156,7 @@ public class EndsightClient implements ClientModInitializer {
             registry.replace(ZealotTracker.module());
             registry.add(com.endsight.zealots.GoopFarm.module());
             registry.insertBefore("dragon.timer", CacheTracker.module());
+            registry.add(StarfallTracker.module());
             registry.insertBefore("dragon.timer", GoopTracker.timerModule());
             registry.insertBefore("dragon.timer", GoopTracker.module());
             registry.replace(DungeonMap.module());
@@ -226,11 +228,14 @@ public class EndsightClient implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
         Keybinds.openMenuKey(EndsightClient::openKey, EndsightClient::openKey);
+        Keybinds.set(com.endsight.hud.HudFocus.DETAILS, org.lwjgl.glfw.GLFW.GLFW_KEY_H);
         ClientTickEvents.END_CLIENT_TICK.register(this::onTick);
         Drops.init();
         DungeonContext.init();
         KeyAlert.init();
         DoorHighlight.init();
+        HudElementRegistry.addFirst(Identifier.fromNamespaceAndPath("endsight", "start_layout"),
+                (g, delta) -> HudLayout.startFrame());
         HudLayout.init();
         com.endsight.hud.ChatHudDrag.init();
         StoragePreview.init();
@@ -253,6 +258,7 @@ public class EndsightClient implements ClientModInitializer {
         CopyChat.init();
         MiningSession.init();
         CacheTracker.init();
+        StarfallTracker.init();
         GoopTracker.init();
         PowderTracker.init();
         VoidFragments.init();
@@ -298,6 +304,8 @@ public class EndsightClient implements ClientModInitializer {
         StorageOverview.init();
         com.endsight.custom.Customize.init();
 
+        HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("endsight", "finish_layout"),
+                (g, delta) -> HudLayout.finishFrame(g));
         // One popup for the whole mod, drawn last so it sits over every readout. Any
         // module can raise it; only one shows at a time, because two things shouting
         // at once is the same as neither.
@@ -354,11 +362,12 @@ public class EndsightClient implements ClientModInitializer {
             client.setScreen(new com.endsight.ui.DropdownScreen(registry()));
             return;
         }
+        if (com.endsight.ui.Starlight.home) {
+            client.setScreen(EndsightScreen.playing(registry()));
+            return;
+        }
         EndsightScreen browser = new EndsightScreen("Endsight", registry());
-        String open = SettingsScreen.openModule();
-        Module page = open == null ? null
-                : registry().all().stream().filter(m -> m.id().equals(open)).findFirst().orElse(null);
-        client.setScreen(page == null ? browser : new SettingsScreen(browser, "Endsight", page));
+        client.setScreen(browser);
     }
 
     private void onTick(Minecraft client) {

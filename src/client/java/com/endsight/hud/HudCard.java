@@ -44,6 +44,7 @@ public final class HudCard {
 
     public static int[] draw(GuiGraphicsExtractor g, Font font, int x, int y,
                              String title, String state, int stateColour, List<Row> rows, float progress) {
+        if (HudFocus.focused()) return TrackerHud.draw(g, font, x, y, title, state, stateColour, rows, progress);
         int w = Math.max(120, titleWidth(font, title, state));
         for (Row row : rows) w = Math.max(w, rowWidth(font, row));
         int h = PAD * 2 + HEADER_H + rowsHeight(rows.size());

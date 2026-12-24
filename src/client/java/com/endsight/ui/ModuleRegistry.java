@@ -28,6 +28,26 @@ public final class ModuleRegistry {
     private final Set<String> favorites = new LinkedHashSet<>();
     private String browserView;
     public static final String FAVORITES = "@favorites";
+    /** Saved names from before the browser was regrouped, so a pin or the last view survives the move. */
+    private static final Map<String, String> MOVED = Map.of("tracker.goopFarm", "page.goop", "Chat", "Alerts");
+    /** Which features of a grouped page were on when its main switch went off. */
+    private final Map<String, List<String>> parts = new LinkedHashMap<>();
+
+    /**
+     * A grouped page's main switch. Off remembers which of its features were on, and on brings
+     * back that mix: turning Player HUD off for a screenshot must not switch on the three
+     * readouts you never wanted. With nothing to remember it turns on {@code fresh}.
+     */
+    void switchPage(String page, List<Module> features, List<Module> fresh, boolean on) {
+        if (!on) {
+            parts.put(page, features.stream().filter(Module::isEnabled).map(Module::id).toList());
+            for (Module m : features) if (m.isEnabled()) m.setEnabled().accept(false);
+            return;
+        }
+        List<String> was = parts.getOrDefault(page, List.of());
+        List<Module> wake = features.stream().filter(m -> was.contains(m.id())).toList();
+        for (Module m : wake.isEmpty() ? fresh : wake) if (!m.isEnabled()) m.setEnabled().accept(true);
+    }
     private record Filter(String category, String query, boolean favorites) { }
     private final Map<Filter, Map<String, List<Module>>> filters = new LinkedHashMap<>();
 
@@ -118,15 +138,21 @@ public final class ModuleRegistry {
         if (!favorites.remove(id)) favorites.add(id);
         invalidateSearch();
     }
-    public String browserView() { return browserView; }
+    /** Where the browser opens. A category that has since been renamed or dropped is not a place. */
+    public String browserView() {
+        if (browserView == null || browserView.startsWith("@") || categories().contains(browserView)) return browserView;
+        return MOVED.getOrDefault(browserView, null);
+    }
     public void browserView(String view) { browserView = view; }
 
     public void loadBrowserState(Properties properties) {
         String saved = properties.getProperty("browser.favorites");
         if (saved != null) {
             favorites.clear();
-            for (String id : saved.split(",")) if (!id.isBlank()) favorites.add(id);
+            for (String id : saved.split(",")) if (!id.isBlank()) favorites.add(MOVED.getOrDefault(id, id));
         }
+        for (String key : properties.stringPropertyNames())
+            if (key.startsWith("browser.parts.")) parts.put(key.substring(14), List.of(properties.getProperty(key).split(",")));
         browserView = properties.getProperty("browser.view", browserView);
         if ("@all".equals(browserView)) browserView = null;
         invalidateSearch();
@@ -135,6 +161,7 @@ public final class ModuleRegistry {
     public void saveBrowserState(Properties properties) {
         properties.setProperty("browser.favorites", String.join(",", favorites));
         properties.setProperty("browser.view", browserView == null ? "@all" : browserView);
+        parts.forEach((page, on) -> properties.setProperty("browser.parts." + page, String.join(",", on)));
     }
 
     /** Categories in the order they first appear, so the sidebar needs no config. */

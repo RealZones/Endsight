@@ -1,10 +1,130 @@
 [
   {
+    "id": "RIFT_FORTUNE",
+    "name": "A Rift's Fortune",
+    "tier": 15,
+    "column": 2,
+    "maximum": 20,
+    "ability": false
+  },
+  {
+    "id": "EXTRACTION_BONUS",
+    "name": "Extraction Bonus",
+    "tier": 15,
+    "column": 4,
+    "maximum": 5,
+    "ability": false
+  },
+  {
+    "id": "POWDER_RESONANCE",
+    "name": "Powder Resonance",
+    "tier": 15,
+    "column": 6,
+    "maximum": 20,
+    "ability": false
+  },
+  {
+    "id": "LUCKY_STRIKE",
+    "name": "Lucky Strike",
+    "tier": 14,
+    "column": 2,
+    "maximum": 20,
+    "ability": false
+  },
+  {
+    "id": "GEM_MEMORY",
+    "name": "Gem Memory",
+    "tier": 14,
+    "column": 4,
+    "maximum": 5,
+    "ability": false
+  },
+  {
+    "id": "CRYSTAL_HUNTER",
+    "name": "Crystal Hunter",
+    "tier": 14,
+    "column": 6,
+    "maximum": 25,
+    "ability": false
+  },
+  {
+    "id": "WORMHOLE_FINDER",
+    "name": "Wormhole Finder",
+    "tier": 13,
+    "column": 2,
+    "maximum": 10,
+    "ability": false
+  },
+  {
+    "id": "PACKED_SATCHEL",
+    "name": "Packed Satchel",
+    "tier": 13,
+    "column": 4,
+    "maximum": 5,
+    "ability": false
+  },
+  {
+    "id": "HIDDEN_WEALTH",
+    "name": "Hidden Wealth",
+    "tier": 13,
+    "column": 6,
+    "maximum": 50,
+    "ability": false
+  },
+  {
+    "id": "RIFT_SPEED",
+    "name": "Rift Excavator",
+    "tier": 12,
+    "column": 2,
+    "maximum": 140,
+    "ability": false
+  },
+  {
+    "id": "ROCK_STEADY",
+    "name": "Rock Steady",
+    "tier": 12,
+    "column": 4,
+    "maximum": 5,
+    "ability": false
+  },
+  {
+    "id": "REPLENISH",
+    "name": "Second Seam",
+    "tier": 12,
+    "column": 6,
+    "maximum": 25,
+    "ability": false
+  },
+  {
+    "id": "POWDER_DISCOVERY",
+    "name": "Powder Discovery",
+    "tier": 11,
+    "column": 2,
+    "maximum": 20,
+    "ability": false
+  },
+  {
+    "id": "QUARRY_STUDIES",
+    "name": "Quarry Studies",
+    "tier": 11,
+    "column": 4,
+    "maximum": 5,
+    "ability": false
+  },
+  {
+    "id": "RIFT_SPREAD",
+    "name": "Seam Splitter",
+    "tier": 11,
+    "column": 6,
+    "maximum": 30,
+    "ability": false
+  },
+  {
     "id": "VOID_INFUSION",
     "name": "Void Infusion",
     "tier": 10,
     "column": 1,
-    "maximum": 3,
+    "maximum": 1,
     "ability": true
   },
   {
@@ -52,7 +172,7 @@
     "name": "Sheer Force",
     "tier": 10,
     "column": 7,
-    "maximum": 3,
+    "maximum": 1,
     "ability": true
   },
   {
@@ -164,7 +284,7 @@
     "name": "Tunnel Vision",
     "tier": 6,
     "column": 1,
-    "maximum": 3,
+    "maximum": 1,
     "ability": true
   },
   {
@@ -212,7 +332,7 @@
     "name": "Maniac Miner",
     "tier": 6,
     "column": 7,
-    "maximum": 3,
+    "maximum": 1,
     "ability": true
   },
   {
@@ -228,7 +348,7 @@
     "name": "Core of the Dragon",
     "tier": 5,
     "column": 4,
-    "maximum": 10,
+    "maximum": 15,
     "ability": false
   },
   {
@@ -324,7 +444,7 @@
     "name": "Mining Speed Boost",
     "tier": 2,
     "column": 2,
-    "maximum": 3,
+    "maximum": 1,
     "ability": true
   },
   {
@@ -356,7 +476,7 @@
     "name": "Pickobulus",
     "tier": 2,
     "column": 6,
-    "maximum": 3,
+    "maximum": 1,
     "ability": true
   },
   {

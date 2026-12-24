@@ -12,7 +12,7 @@ public final class ArrowAlignChecks {
     private static int checks;
 
     public static void main(String[] args) {
-        // The board in the 2026-11-09 18:12 recording (x = 998), as its frames first read.
+        // The board in the 2026-11-09 18:12 run (x = 998), as its frames first read.
         int[][] cells = {{124,75,2},{124,76,2},{124,77,7},{124,78,2},{124,79,7},{123,75,4},{123,79,6},
                 {122,75,1},{122,79,1},{121,75,5},{121,77,6},{121,79,5},{120,75,3},{120,76,5},{120,77,6}};
         List<ArrowAlignLogic.Frame> frames = new ArrayList<>();

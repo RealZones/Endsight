@@ -47,10 +47,10 @@ public final class ProfileDataChecks {
         require(ProfileFormat.compact(1_500_000).equals("1.5M"),"Compact coin formatting");
         require(ProfileFormat.compact(6_036_639_049L).equals("6.04B"),"Coin formatting preserves useful precision");
         require(ProfileFormat.compact(Double.NaN).equals("—"),"Unknown numbers are not zero");
-        require(ProfileMining.NODES.size()==46,"All scanned HotD nodes are loaded");
+        require(ProfileMining.NODES.size()==61,"All scanned HotD nodes are loaded");
         java.util.Set<String> treeSlots=new java.util.HashSet<>();
         for(ProfileMining.Node node:ProfileMining.NODES) {
-            require(node.tier()>=1 && node.tier()<=10 && node.column()>=1 && node.column()<=7,"HotD nodes stay inside the scanned grid");
+            require(node.tier()>=1 && node.tier()<=15 && node.column()>=1 && node.column()<=7,"HotD nodes stay inside the scanned grid");
             require(treeSlots.add(node.tier()+":"+node.column()),"HotD nodes do not overlap");
         }
         var coreNode=ProfileMining.NODES.stream().filter(n -> n.id().equals("CORE_OF_THE_DRAGON")).findFirst().orElseThrow();
@@ -68,6 +68,24 @@ public final class ProfileDataChecks {
         require(collection.missingPets.stream().anyMatch(pet -> pet.raw().getAsJsonObject("extra").getAsJsonObject("pet_data").get("type").getAsString().equals("phoenix")),"The built-in Phoenix is not suggested");
         collectionRoot.getAsJsonObject("profile").getAsJsonObject("inventory").add("1",item("artifact",1));
         require(new ProfileCollection(new ProfileData(collectionRoot),collectionCatalog).missingAccessories.isEmpty(),"Owning the top family tier suppresses lower missing tiers");
+        // Wiki-only accessories: a line joined by its recipes counts once, and one the wiki does
+        // not call available is counted when owned but never suggested.
+        JsonObject wiki=JsonParser.parseString("{\"items\":{"
+                +"\"n_talisman\":{\"name\":\"N Talisman\",\"category\":\"ACCESSORY\",\"tier\":\"COMMON\",\"status\":\"available\"},"
+                +"\"n_relic\":{\"name\":\"N Relic\",\"category\":\"ACCESSORY\",\"tier\":\"LEGENDARY\",\"status\":\"available\"},"
+                +"\"locked\":{\"name\":\"Locked\",\"category\":\"ACCESSORY\",\"tier\":\"EPIC\",\"status\":\"catalogued\"},"
+                +"\"ring\":{\"name\":\"Wiki Ring\",\"category\":\"ACCESSORY\",\"tier\":\"COMMON\",\"status\":\"available\"}},"
+                +"\"recipes\":[{\"out\":\"n_relic\",\"inputs\":{\"n_talisman\":1,\"ore\":4}}]}").getAsJsonObject();
+        JsonObject merged=WikiAccessories.merge(collectionCatalog,wiki);
+        require(merged.getAsJsonObject("items").getAsJsonObject("n_relic").get("accessory_family").getAsString().equals("n_talisman"),"A recipe line shares one family");
+        require(merged.getAsJsonObject("items").getAsJsonObject("ring").get("name").getAsString().equals("Ring"),"Catalog rows are never rewritten");
+        require(!collectionCatalog.getAsJsonObject("items").has("n_relic"),"Merging never mutates the catalog");
+        JsonObject wikiRoot=root();
+        wikiRoot.getAsJsonObject("profile").getAsJsonObject("inventory").add("0",item("n_talisman",1));
+        ProfileCollection wikiCollection=new ProfileCollection(new ProfileData(wikiRoot),merged);
+        require(wikiCollection.accessories.size()==1,"An owned wiki-only accessory counts");
+        require(wikiCollection.missingAccessories.stream().anyMatch(i -> i.entry().equals("n_relic")),"The line's top tier is suggested");
+        require(wikiCollection.missingAccessories.stream().noneMatch(i -> i.entry().equals("locked")),"An unavailable wiki accessory is not suggested");
         boolean rejected=false;
         try { new ProfileData(new JsonObject()); } catch(IllegalArgumentException expected) { rejected=true; }
         require(rejected,"A missing profile is an error state");

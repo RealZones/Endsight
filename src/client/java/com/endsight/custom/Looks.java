@@ -538,7 +538,7 @@ public final class Looks {
 
     /**
      * Every Skyblock item skin, shipped as endsight_skins/skyblock_skins.json (from the
-     * NotEnoughUpdates item repo, MIT; built by tools/skyblock_skins). Neither Hypixel's
+     * NotEnoughUpdates item repo, MIT). Neither Hypixel's
      * item list nor the animated-skull list has the single ones, like Chaos Terror.
      */
     static List<NeuSkin> neuSkins() {

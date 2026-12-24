@@ -11,7 +11,7 @@ final class SettingsSearch {
 
     static String normalize(String query) {
         if (query == null || query.isEmpty()) return "";
-        String normalized = query.strip().toLowerCase(Locale.ROOT);
+        String normalized = spelling(query.strip());
         // Ordinary searches contain no whitespace runs. They are normalized during
         // layout and hit testing for every setting, so avoid a matcher on that path.
         for (int i = 0; i < normalized.length(); i++) {
@@ -23,11 +23,20 @@ final class SettingsSearch {
         return normalized;
     }
 
+    private static String spelling(String text) {
+        return text.toLowerCase(Locale.ROOT).replace("colour","color").replace("armour","armor");
+    }
+
     static boolean matches(String query, String text) {
         String normalized = normalize(query);
         if (normalized.isEmpty()) return true;
-        String haystack = text == null ? "" : text.toLowerCase(Locale.ROOT);
-        for (String word : normalized.split(" ")) if (!haystack.contains(word)) return false;
+        String haystack = text == null ? "" : spelling(text);
+        for (String word : normalized.split(" ")) {
+            int at = haystack.indexOf(word);
+            // Lock targets slot protection. Words like "block" otherwise crowd out the useful match.
+            while (at > 0 && Character.isLetterOrDigit(haystack.charAt(at-1))) at = haystack.indexOf(word, at+1);
+            if (at < 0) return false;
+        }
         return true;
     }
 

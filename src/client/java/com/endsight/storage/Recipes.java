@@ -56,7 +56,7 @@ import java.util.regex.Pattern;
 
 /**
  * The server's recipes, learned from its own recipe menu and kept: an item panel
- * beside any inventory window - a grid of results in the server's own categories,
+ * beside any inventory window - a grid of results in upgrade families,
  * paged and searchable - and a second box on the other side where the one you
  * clicked opens, with what you already hold of each ingredient, counting your bags
  * and every storage page you have ever opened.
@@ -122,6 +122,31 @@ public final class Recipes {
     private static final int SCOPE_H = 18;
     private static final Map<String, Recipe> RECIPES = new LinkedHashMap<>();
     private static long recipeRevision;
+    private static final Map<String, Recipe> forgeOnly = new HashMap<>();
+    private static final Map<String, String> forgeFees = new HashMap<>();
+
+    // The Forge lists inputs, not positions on a crafting table. Project them only into
+    // the live book. They must never leak into recipes.txt or replace a learned grid.
+    static void refreshForge() {
+        forgeOnly.forEach((key, recipe) -> RECIPES.remove(key, recipe));
+        forgeOnly.clear();
+        forgeFees.clear();
+        for (var craft : ForgeRecipes.crafts()) {
+            Ingredient[] inputs = new Ingredient[Math.max(9, craft.needs().size())];
+            int pos = 0;
+            for (var in : craft.needs()) {
+                // A quoted coin fee has no item stack. It used to show "0/1" forever.
+                if (in.name().matches("[0-9,]+ Coins")) forgeFees.put(craft.name(), in.name());
+                else inputs[pos++] = new Ingredient(in.name(), in.count());
+            }
+            if (RECIPES.containsKey(craft.name()) || pos == 0) continue;
+            Recipe recipe = new Recipe(craft.name(), 1, inputs);
+            RECIPES.put(recipe.name(), recipe);
+            forgeOnly.put(recipe.name(), recipe);
+        }
+        recipesChanged();
+    }
+
     /** Category name -> the recipe names the server lists under it, in its order. */
     private static final Map<String, LinkedHashSet<String>> CATEGORY = new LinkedHashMap<>();
     /**
@@ -174,17 +199,19 @@ public final class Recipes {
                 () -> enabled, v -> enabled = v,
                 List.of(
                         new Setting.Toggle("Panel",
-                                "Recipe grid beside your inventory. Click an item for its recipe, right-click for its uses.",
+                                "Click for a recipe, right-click for its uses.",
                                 () -> panel, v -> panel = v),
                         new Setting.Toggle("Close to craft",
-                                "List beside the window of what you are nearest to making.",
+                                "What you are nearest to making.",
                                 () -> closeList, v -> closeList = v),
                         new Setting.Note("Known", () -> RECIPES.size() + " recipes, "
-                                + CATEGORY.size() + " categories, " + ForgeRecipes.recipeCount() + " forge crafts")));
+                                + RecipeIndex.CATEGORIES.size() + " categories, " + ForgeRecipes.recipeCount() + " forge crafts")));
     }
 
     public static void init() {
         load();
+        // Wait until both books are loaded, so a recent Forge-only craft survives a restart.
+        ClientLifecycleEvents.CLIENT_STARTED.register(client -> loadRecent());
         ScreenEvents.AFTER_INIT.register((client, screen, w, h) -> {
             if (!(screen instanceof AbstractContainerScreen<?> container)) return;
             // The bag gets the accessory list; the grid would sit on top of it, so the
@@ -211,6 +238,7 @@ public final class Recipes {
             if (!iconsLoaded) {
                 iconsLoaded = true;
                 loadIcons();
+                book = null;
             }
             if (iconsDirty && System.currentTimeMillis() - iconsSaved > 15_000) saveIcons(false);
             if (recentDirty) saveRecent();
@@ -262,6 +290,52 @@ public final class Recipes {
         }
     }
 
+    // Every page has the same display name. Keep the original key for the base
+    // craft, and use the result rarity for the other pages and their dependencies.
+    private static final List<String> TIERS = List.of("Common", "Uncommon", "Rare", "Epic", "Legendary", "Mythic", "Divine");
+    private static final Map<String, List<String>> petPages = new HashMap<>();
+
+    static String petFamily(String key) {
+        if (key == null || !key.startsWith("[Lvl ")) return key;
+        int end = key.indexOf("] ");
+        if (end < 0) return key;
+        int suffix = key.lastIndexOf(" (");
+        if (suffix > end && key.endsWith(")") && TIERS.contains(key.substring(suffix + 2, key.length() - 1)))
+            key = key.substring(0, suffix);
+        return key.startsWith("[Lvl 1] ") ? key : "[Lvl 1] " + key.substring(end + 2);
+    }
+
+    static String petKey(String family, int tier) {
+        return tier == 0 ? family : family + " (" + TIERS.get(tier) + ")";
+    }
+
+    private static int petTier(String key) {
+        int suffix = key.lastIndexOf(" (");
+        return suffix < 0 ? 0 : TIERS.indexOf(key.substring(suffix + 2, key.length() - 1));
+    }
+
+    private static int stackTier(ItemStack stack) {
+        var info = com.endsight.qol.Rarity.read(stack);
+        if (info != null) for (int i = 0; i < TIERS.size(); i++)
+            if (TIERS.get(i).equalsIgnoreCase(info.rarity())) return i;
+        return -1;
+    }
+
+    private static String stackKey(ItemStack stack) {
+        String name = name(stack);
+        if (!name.startsWith("[Lvl ")) return name;
+        String family = petFamily(name);
+        if (!petPages.containsKey(family)) return name;
+        int tier = stackTier(stack);
+        return tier < 0 ? name + " (?)" : petKey(family, tier);
+    }
+
+    private static ItemStack recipeIcon(String key) {
+        ItemStack exact = ICONS.get(key);
+        if (exact == null) exact = ICONS.get(petFamily(key));
+        return exact != null ? exact : ForgeRecipes.icon(key);
+    }
+
     private static void capture(List<ItemStack> slots) {
         ItemStack result = slots.get(RESULT);
         String name = name(result);
@@ -277,12 +351,29 @@ public final class Recipes {
                 remember(s);
             }
         }
+        if (name.startsWith("[Lvl ")) {
+            name = petFamily(name);
+            int tier = stackTier(result);
+            // The result can arrive before the previous pet in the center slot.
+            boolean expectsPet = tier > 0 && RECIPES.containsKey(petKey(name, tier));
+            for (int i = 0; i < grid.length; i++) {
+                if (grid[i] == null || !name.equals(petFamily(grid[i].name()))) continue;
+                if (tier <= 0) return; // A partial page must never replace the base craft.
+                int previous = stackTier(slots.get(GRID[i]));
+                if (previous < 0 || previous >= tier) return;
+                grid[i] = new Ingredient(petKey(name, previous), grid[i].count());
+                name = petKey(name, tier);
+                expectsPet = false;
+                break;
+            }
+            if (expectsPet) return;
+        }
         remember(result);
         Recipe r = new Recipe(name, result.getCount(), grid);
         Recipe old = RECIPES.get(name);
         // The same page is read each tick. Replacing an unchanged record also kept
         // its old identity alive in NEEDS, growing that cache for as long as it stayed open.
-        if (old == null || old.count() != r.count() || !Arrays.equals(old.grid(), r.grid())) {
+        if (forgeOnly.remove(name) != null || old == null || old.count() != r.count() || !Arrays.equals(old.grid(), r.grid())) {
             RECIPES.put(name, r);
             recipesChanged();
             save();
@@ -290,7 +381,19 @@ public final class Recipes {
     }
 
     private static void recipesChanged() {
+        petPages.clear();
+        for (String key : RECIPES.keySet()) {
+            String family = petFamily(key);
+            if (family.equals(key) || petPages.containsKey(family)) continue;
+            List<String> pages = new ArrayList<>();
+            for (int i = 0; i < TIERS.size(); i++) {
+                String page = petKey(family, i);
+                if (RECIPES.containsKey(page)) pages.add(page);
+            }
+            if (!pages.isEmpty()) petPages.put(family, List.copyOf(pages));
+        }
         recipeRevision++;
+        book = null;
         Recipe.NEEDS.clear();
         usesCache.clear();
         fullCostCache.clear();
@@ -306,6 +409,7 @@ public final class Recipes {
         String n = name(s);
         if (ICONS.containsKey(n)) return;      // the copy is the expensive part; only make it once
         ICONS.put(n, s.copyWithCount(1));
+        if (RECIPES.containsKey(n)) book = null;
         iconsDirty = true;
     }
 
@@ -450,6 +554,7 @@ public final class Recipes {
      */
     private static String recipeFor(String itemName) {
         if (RECIPES.containsKey(itemName)) return itemName;
+        if (itemName.startsWith("[Lvl ") && RECIPES.containsKey(petFamily(itemName))) return petFamily(itemName);
         String best = null;
         for (String r : RECIPES.keySet()) {
             if (!matchesRecipeName(itemName, r)) continue;
@@ -497,6 +602,7 @@ public final class Recipes {
         List<String> lines = new ArrayList<>();
         lines.add("# result\tcount\tcell0..cell8 as count*name (blank for empty). Rewritten by the mod on every scan.");
         for (Recipe r : RECIPES.values()) {
+            if (forgeOnly.get(r.name()) == r) continue;
             StringBuilder sb = new StringBuilder(r.name()).append('\t').append(r.count());
             for (Ingredient i : r.grid()) sb.append('\t').append(i == null ? "" : i.count() + "*" + i.name());
             lines.add(sb.toString());
@@ -522,7 +628,6 @@ public final class Recipes {
         } catch (IOException | NumberFormatException e) {
             System.err.println("[Endsight] could not read recipes: " + e);
         }
-        loadRecent();
     }
 
     private static Path recentFile() {
@@ -557,10 +662,32 @@ public final class Recipes {
     }
 
     private static boolean mergeBundledRecipes() throws IOException {
+        boolean changed = false;
+        try (InputStream upgrades = Recipes.class.getResourceAsStream("/endsight-pet-upgrades.txt")) {
+            if (upgrades != null) changed = readRecipes(new String(upgrades.readAllBytes(), StandardCharsets.UTF_8).lines().toList(), true);
+        }
+        // Older versions saved the last viewed upgrade under the base name.
+        // Retire only a matching grid, preserving unrelated local recipes.
+        for (var entry : petPages.entrySet()) {
+            Recipe base = RECIPES.get(entry.getKey());
+            if (base == null || !base.uses(base.name())) continue;
+            for (String page : entry.getValue()) {
+                if (page.equals(base.name())) continue;
+                Ingredient[] grid = RECIPES.get(page).grid().clone();
+                for (int i = 0; i < grid.length; i++)
+                    if (grid[i] != null && base.name().equals(petFamily(grid[i].name())))
+                        grid[i] = new Ingredient(base.name(), grid[i].count());
+                if (Arrays.equals(grid, base.grid())) {
+                    RECIPES.remove(base.name());
+                    changed = true;
+                    break;
+                }
+            }
+        }
         try (InputStream in = Recipes.class.getResourceAsStream("/endsight-recipes.txt")) {
             if (in == null) return false;
             String text = new String(in.readAllBytes(), StandardCharsets.UTF_8);
-            return readRecipes(text.lines().toList(), true);
+            return readRecipes(text.lines().toList(), true) || changed;
         }
     }
 
@@ -672,6 +799,11 @@ public final class Recipes {
         if (s.isEmpty()) return;
         String n = name(s);
         if (n.isBlank()) return;      // menu filler, not a thing you own
+        if (n.startsWith("[Lvl ") && petPages.containsKey(petFamily(n))) {
+            have.merge(stackKey(s), s.getCount(), Integer::sum);
+            remember(s);
+            return;
+        }
         have.merge(n, s.getCount(), Integer::sum);
         // A reforge renames the item - "Stellar Obsidian Drill OD-555" - and it is still
         // an OD-555 to every recipe that asks for one, so it counts as both.
@@ -731,8 +863,21 @@ public final class Recipes {
         return result;
     }
 
+    /**
+     * Names Dragsim gives to two different items, one of them craftable. Golden Fleece is
+     * the material 20 Laurel Leaf trade for, and also a Starfall accessory; recipes know
+     * items by name alone, so a Fleece Spool's sixteen fleeces came to 128 Fallen Stars.
+     * As an ingredient the name always means the material, which has no recipe.
+     */
+    private static final Set<String> SAME_NAME = Set.of("Golden Fleece");
+
+    /** The recipe that makes an ingredient, or null for a raw material. */
+    private static Recipe making(String ingredient) {
+        return SAME_NAME.contains(ingredient) ? null : RECIPES.get(ingredient);
+    }
+
     private static void expand(String item, int count, Map<String, Integer> raw, Set<String> path) {
-        Recipe sub = RECIPES.get(item);
+        Recipe sub = making(item);
         // Tier materials are the useful shopping-list unit. Expand nested forge parts
         // like Fuel Tank, but keep Refined/Fine/Flawed rows readable and exact.
         if (exactTierItem(item) || sub == null || path.contains(item)) {
@@ -755,7 +900,7 @@ public final class Recipes {
      * one after another, and a viewer that replaced the grid meant back, find, click,
      * back, find, click. Now the grid never moves and the left box just changes.
      */
-    private static final int CELL = 20;
+    private static final int CELL = RecipeGrid.CELL;
     private static final int PAD = 6;
     private static final int GAP = 6;
     private static final int HEAD = 22;
@@ -1048,7 +1193,7 @@ public final class Recipes {
             // Only the row under the cursor gets a background; a list where every line
             // was filled green read as one green block and said nothing.
             if (hover) Draw.roundedRect(g, b.x + 4, y, b.w - 8, CLOSE_ROW - 1, 3, Draw.alpha(Theme.text(), 0.07f));
-            ItemStack icon = ICONS.get(c.name);
+            ItemStack icon = still(ICONS.get(c.name), hover);
             if (icon != null) g.fakeItem(icon, b.x + 6, y - 1);
             String status = c.missing == 0 ? "\u2713" : String.valueOf(c.missing);
             int statusW = font.width(status);
@@ -1147,6 +1292,7 @@ public final class Recipes {
         box.setValue(query);
         box.setResponder(v -> {
             query = v;
+            expanded = null;
             page = 0;
         });
         owner = screen;
@@ -1240,18 +1386,14 @@ public final class Recipes {
         for (Slot slot : s.getMenu().slots) {
             int x = s.leftPos + slot.x, y = s.topPos + slot.y;
             if (slot.hasItem() && mx >= x && mx < x + 16 && my >= y && my < y + 16) {
-                name = name(slot.getItem());
+                name = stackKey(slot.getItem());
                 break;
             }
         }
         if (name == null && shown) {
             Frame f = frame(s);
-            List<String> list = visible();
-            int gx = f.gridX(), gy = f.gridY();
-            if (mx >= gx && mx < gx + f.gridW() && my >= gy && my < gy + f.gridH()) {
-                int idx = page * f.cols * f.rows + (int) ((my - gy) / CELL) * f.cols + (int) ((mx - gx) / CELL);
-                if (idx < list.size()) name = list.get(idx);
-            }
+            RecipeGrid.Cell hit = hitCell(f, mx, my);
+            if (hit != null) name = displayed(hit);
         }
         if (name == null) return false;
         String known = recipeFor(name);
@@ -1261,6 +1403,8 @@ public final class Recipes {
             openUses(item);
         } else {
             if (known == null) return false;
+            String root = index().root(known);
+            if (book.tiers(root).size() > 1 && !root.equals(expanded)) focusRecipeInGrid(known, frame(s));
             openRecipe(known);
         }
         shown = true;
@@ -1270,34 +1414,84 @@ public final class Recipes {
         return true;
     }
 
-    /** The results to show: the category, filtered by the search, in the server's own order. */
-    private static long visibleRevision = -1;
-    private static String visibleQuery, visibleCategory;
+    private static RecipeIndex book, visibleBook;
+    private static RecipeGrid grid;
+    private static String visibleQuery, visibleCategory, expanded;
+    private static final Anim unfold = new Anim(0);
+    private static boolean folding;
     private static List<String> visibleCache = List.of();
+    private static final Map<String, String> faces = new HashMap<>();
+
+    private static RecipeIndex index() {
+        if (book == null) {
+            book = new RecipeIndex(RECIPES, CATEGORY, key -> {
+                ItemStack icon = recipeIcon(key);
+                Rarity.Info info = icon == null ? null : Rarity.read(icon);
+                return info == null || info.type() == null ? "" : info.type();
+            });
+        }
+        return book;
+    }
 
     private static List<String> visible() {
         String q = query.trim().toLowerCase(Locale.ROOT);
-        if (visibleRevision == recipeRevision && q.equals(visibleQuery)
+        if (index() == visibleBook && q.equals(visibleQuery)
                 && java.util.Objects.equals(cat, visibleCategory)) return visibleCache;
-        List<String> out = new ArrayList<>();
-        Iterable<String> names = cat == null ? RECIPES.keySet() : CATEGORY.getOrDefault(cat, new LinkedHashSet<>());
-        for (String n : names) {
-            if (!RECIPES.containsKey(n)) continue;
-            if (!q.isEmpty() && !n.toLowerCase(Locale.ROOT).contains(q)) continue;
-            out.add(n);
-        }
-        visibleRevision = recipeRevision;
         visibleQuery = q;
         visibleCategory = cat;
-        return visibleCache = List.copyOf(out);
+        visibleBook = book;
+        visibleCache = book.browse(cat, q);
+        faces.clear();
+        for (String start : visibleCache) faces.put(start, book.face(start, cat, q));
+        if (expanded != null && !visibleCache.contains(expanded)) expanded = null;
+        return visibleCache;
     }
 
-    /** The category column's entries: All first, then the server's, each with its icon if one was seen. */
-    private static List<String> categories() {
-        List<String> out = new ArrayList<>();
-        out.add(null);
-        out.addAll(CATEGORY.keySet());
-        return out;
+    private static RecipeGrid layout(Frame f) {
+        List<String> list = visible();
+        if (grid == null || grid.index != book || grid.names != list || grid.cols != f.cols
+                || grid.height != f.gridH() || !java.util.Objects.equals(grid.expanded, expanded)) {
+            grid = new RecipeGrid(book, list, cat, expanded, f.cols, f.gridH());
+            if (expanded != null) page = grid.pageOf(expanded);
+            Arrays.fill(cellGlow, 0);
+        }
+        page = Math.clamp(page, 0, grid.pages.size() - 1);
+        return grid;
+    }
+
+    private static String displayed(RecipeGrid.Cell cell) {
+        return cell.tier() ? cell.key() : faces.getOrDefault(cell.key(), cell.key());
+    }
+
+    private static RecipeGrid.Cell hitCell(Frame f, double x, double y) {
+        RecipeGrid.Page p = layout(f).pages.get(page);
+        if (p.trayY >= 0 && unfold.value() < 1 && y >= f.gridY() + p.trayY) return null;
+        return p.hit(x - f.gridX(), y - f.gridY());
+    }
+
+    private static void toggleFamily(String key, Frame f) {
+        if (key.equals(expanded)) {
+            folding = !folding;
+        } else {
+            folding = false;
+            expanded = key;
+            unfold.set(0);
+            layout(f);
+        }
+    }
+
+    private static final List<String> SIDEBAR = new ArrayList<>(RecipeIndex.CATEGORIES);
+    static { SIDEBAR.addFirst(null); } // All is the star above the activity icons.
+
+    private static List<String> categories() { return SIDEBAR; }
+
+    /**
+     * The height of one category button. A cell, unless the window is too short for all of
+     * them: at high GUI scales a full column ran off the bottom of the screen and took
+     * the last categories with them. The 22 is the tuck-away tab under the column.
+     */
+    private static int catStep(Frame f) {
+        return Math.max(12, Math.min(CELL, (f.h() - HEAD - 4 - 22) / categories().size()));
     }
 
     private static List<String> recentRows() {
@@ -1318,42 +1512,42 @@ public final class Recipes {
         recentDirty = true;
     }
 
-    private static String categoryFor(String name) {
-        for (Map.Entry<String, LinkedHashSet<String>> e : CATEGORY.entrySet()) {
-            if (e.getValue().contains(name)) return e.getKey();
-        }
-        return null;
-    }
-
     private static void focusRecipeInGrid(String name, Frame f) {
-        cat = categoryFor(name);
+        String start = index().root(name);
+        if (!index().browse(cat, "").contains(start)) cat = book.category(name);
         if (!query.isEmpty()) {
             query = "";
             if (box != null) box.setValue("");
         }
-        List<String> list = visible();
-        int idx = list.indexOf(name);
-        page = idx < 0 ? 0 : idx / Math.max(1, f.cols() * f.rows());
+        expanded = book.tiers(start).size() > 1 ? start : null;
+        folding = false;
+        unfold.set(1);
+        page = layout(f).pageOf(start);
     }
 
-    private static ItemStack riftIcon, dungeonsIcon;
+    private static final Map<String, ItemStack> OWN_FACES = new HashMap<>();
 
     private static ItemStack categoryIcon(String c) {
         if (c != null) {
             ItemStack own = ICONS.get(c);
             if (own != null) return own;
-            // Rift and Dungeons are the mod's own categories, not buttons in the server's
-            // menu, so they have no face to copy: a dead bush and a wither skeleton skull,
-            // each with the enchant glint. Dungeons' first item, a Nightfall Helmet, would
-            // make its button look like one more armour set rather than a group.
-            if (c.equals("Rift")) {
-                if (riftIcon == null) riftIcon = glinting(net.minecraft.world.item.Items.DEAD_BUSH);
-                return riftIcon;
+            // The mod's own categories are not buttons in the server's menu, so they have no
+            // face to copy: a vanilla item each, with the enchant glint. A first item, such
+            // as Dungeons' Nightfall Helmet, would make the button look like one more
+            // armour set rather than a group.
+            ItemStack face = OWN_FACES.get(c);
+            if (face == null) {
+                net.minecraft.world.item.Item item = switch (c) {
+                    case "Rift" -> net.minecraft.world.item.Items.DEAD_BUSH;
+                    case "Dungeons" -> net.minecraft.world.item.Items.WITHER_SKELETON_SKULL;
+                    case "Fishing" -> net.minecraft.world.item.Items.FISHING_ROD;
+                    case "Mayors" -> net.minecraft.world.item.Items.SPYGLASS;
+                    case "Pets & Utility" -> net.minecraft.world.item.Items.CHEST;
+                    default -> null;
+                };
+                if (item != null) OWN_FACES.put(c, face = glinting(item));
             }
-            if (c.equals("Dungeons")) {
-                if (dungeonsIcon == null) dungeonsIcon = glinting(net.minecraft.world.item.Items.WITHER_SKELETON_SKULL);
-                return dungeonsIcon;
-            }
+            if (face != null) return face;
             // Any other category with no button wears its first item's face, not a letter.
             for (String n : CATEGORY.getOrDefault(c, new LinkedHashSet<>())) {
                 ItemStack s = ICONS.get(n);
@@ -1365,6 +1559,39 @@ public final class Recipes {
             if (e.getKey().startsWith("All Recipes")) return e.getValue();
         }
         return null;
+    }
+
+    /**
+     * The icon as the grid draws it: without its enchant glint unless the mouse is on it.
+     *
+     * The game keeps every GUI item it has drawn in an atlas and reuses the picture, except
+     * for items it calls animated, and a glint makes an item animated. Those are drawn again
+     * into the atlas every frame, each in a render pass of its own. A quarter of Dragsim's
+     * recipe items glint, so a page of the grid redrew dozens of items every frame, and a
+     * player's menus ran at under half the frame rate with the panel out (a JFR profile of
+     * the recipes game test put GuiItemAtlas.drawToSlot under nearly all of the panel's
+     * cost; a player reported it with a clip of the forge going from 41 to 99 fps when the
+     * panel was put away). The copy without the glint is cached by the icon's identity, so
+     * it is drawn once and then reused like any other item.
+     */
+    private static final Map<ItemStack, ItemStack> STILL = new java.util.IdentityHashMap<>();
+
+    private static ItemStack still(ItemStack icon, boolean hover) {
+        if (icon == null || hover) return icon;
+        // Icons without a glint are kept as themselves, so hasFoil (an enchantment lookup)
+        // is asked once per icon rather than once per cell per frame.
+        ItemStack s = STILL.get(icon);
+        if (s == null) {
+            if (STILL.size() >= 4096) STILL.clear();
+            if (icon.hasFoil()) {
+                s = icon.copy();
+                s.set(net.minecraft.core.component.DataComponents.ENCHANTMENT_GLINT_OVERRIDE, false);
+            } else {
+                s = icon;
+            }
+            STILL.put(icon, s);
+        }
+        return s;
     }
 
     private static ItemStack glinting(net.minecraft.world.item.Item item) {
@@ -1470,7 +1697,7 @@ public final class Recipes {
                 int w = 34;
                 return new int[]{f.recentX() + f.recentW() + 1 - w, f.gridY() - 3 + recentPaneH(f) + 4, w, 16};
             }
-            return new int[]{f.catX() - 3, f.gridY() + categories().size() * CELL + 6, CATS + 1, 16};
+            return new int[]{f.catX() - 3, f.gridY() + categories().size() * catStep(f) + 6, CATS + 1, 16};
         }
         int sw = Minecraft.getInstance().getWindow().getGuiScaledWidth();
         return new int[]{sw - TAB_W - 1, f.y + f.h / 2 - TAB_H / 2, TAB_W, TAB_H};
@@ -1491,20 +1718,161 @@ public final class Recipes {
         Draw.textCentered(g, font, shown ? "›" : "‹", t[0] + t[2] / 2, t[1] + t[3] / 2 - 4, Draw.lerp(Theme.accent(), Theme.bg(), tabGlow));
     }
 
+    private static void drawPage(GuiGraphicsExtractor g, Font font, Map<String, Integer> have, Frame f,
+                                 RecipeGrid.Page p, int mx, int my, int gx, int gy) {
+        int w = f.gridW();
+        RecipeGrid.Cell hit = p.hit(mx - f.gridX(), my - f.gridY());
+        int hidden = Math.round(p.trayH * (1 - unfold.value()));
+        if (hidden > 0 && hit != null && hit.y() >= p.trayY) hit = null;
+        if (p.cells.isEmpty()) {
+            Draw.textCentered(g, font, "No matches", gx + w / 2, gy + 9, Theme.muted());
+            return;
+        }
+        for (var label : p.labels) {
+            int y = gy + label.y() + 3 - (label.y() >= p.trayY ? hidden : 0);
+            String title = fit(font, label.text(), w - 5);
+            Draw.text(g, font, title, gx + 2, y, Theme.muted());
+            int after = font.width(title) + 7;
+            if (after < w) Draw.rect(g, gx + after, y + 4, w - after, 1, Draw.alpha(Theme.text(), .18f));
+        }
+        if (p.trayY >= 0 && p.trayH - hidden > 2) {
+            int y = gy + p.trayY;
+            Draw.roundedRect(g, gx, y + 1, w, p.trayH - hidden - 2, 3, Draw.alpha(Theme.raised(), .85f));
+            Draw.rect(g, gx, y + 2, 1, Math.max(0, p.trayH - hidden - 4), Theme.accent());
+            if (hidden < p.trayH - RecipeGrid.HEADER) {
+                List<String> steps = book.tiers(expanded);
+                String current = hit != null && hit.tier() ? hit.key()
+                        : openRecipe != null && steps.contains(openRecipe) ? openRecipe : null;
+                String title = current == null ? "Upgrades"
+                        : current.startsWith("[Lvl ") ? ingredientName(current) : current;
+                String count = book.branched(expanded) ? "Paths" : current == null ? Integer.toString(steps.size())
+                        : (steps.indexOf(current) + 1) + "/" + steps.size();
+                int color = current != null && current.startsWith("[Lvl ") ? PET_COLOURS[petTier(current)] : Theme.text();
+                Draw.text(g, font, fit(font, title, w - 13 - font.width(count)), gx + 5, y + 4, color);
+                Draw.textRight(g, font, count, gx + w - 4, y + 4, Theme.muted());
+            }
+        }
+        // Keep the row batches. One stratum per item makes the inventory expensive on full pages.
+        int row = -1;
+        for (int i = 0; i < p.cells.size(); i++) {
+            RecipeGrid.Cell cell = p.cells.get(i);
+            if (cell.y() != row) {
+                row = cell.y();
+                g.nextStratum();
+            }
+            if (cell.tier() && row + CELL + (cell.caption().isEmpty() ? 0 : 10) > p.trayY + p.trayH - hidden + 1) continue;
+            int px = gx + cell.x(), py = gy + row - (row >= p.trayY && !cell.tier() ? hidden : 0);
+            String name = displayed(cell);
+            Recipe r = RECIPES.get(name);
+            boolean hover = hit == cell;
+            List<String> path = cell.tier() ? null : book.tiers(cell.key());
+            boolean family = path != null && path.size() > 1;
+            boolean active = family && cell.key().equals(expanded);
+            boolean selected = active || name.equals(openRecipe);
+            boolean ready = done(r, have);
+            if (family && !ready) {
+                for (int j = 0; j < path.size(); j++) {
+                    if (done(RECIPES.get(path.get(j)), have)) { ready = true; break; }
+                }
+            }
+            int tint = ready ? Theme.pos() : selected ? Theme.accent() : 0;
+            slab(g, px + 1, py + 1, CELL - 2, CELL - 2, tint, .26f, glow(cellGlow, i, hover));
+            ItemStack icon = still(recipeIcon(name), hover);
+            if (icon == null && forgeOnly.containsKey(name)) icon = forgeFace(name);
+            if (icon != null) g.fakeItem(icon, px + 2, py + 2);
+            else Draw.text(g, font, name.substring(0, 1), px + 7, py + 6, Theme.text());
+            if (family) {
+                // One little corner tab for an expandable item. Its direction follows the row.
+                Draw.rect(g, px + 12, py + 12, 7, 7, Theme.bg());
+                int c = active ? Theme.accent() : ready ? Theme.pos() : Theme.text();
+                for (int j = 0; j < 3; j++)
+                    Draw.rect(g, px + 13 + j, py + (active ? 16 - j : 14 + j), 5 - j * 2, 1, c);
+            } else if (ForgeRecipes.isForge(name)) {
+                Draw.text(g, font, "F", px + CELL - 8, py + 2, Theme.accent());
+            }
+            if (cell.tier()) {
+                if (name.startsWith("[Lvl ")) {
+                    Draw.rect(g, px + 3, py + 16, 14, 2, PET_COLOURS[petTier(name)]);
+                }
+                if (selected) Draw.rect(g, px + 4, py, 12, 2, Theme.accent());
+                if (have.getOrDefault(name, 0) > 0 && !SAME_NAME.contains(name)) {
+                    Draw.rect(g, px + 1, py + 1, 8, 7, Theme.bg());
+                    Draw.rect(g, px + 2, py + 4, 1, 2, Theme.pos());
+                    for (int j = 0; j < 4; j++) Draw.rect(g, px + 3 + j, py + 5 - j, 1, 2, Theme.pos());
+                }
+            }
+            if (!cell.caption().isEmpty()) {
+                Draw.textCentered(g, font, fit(font, cell.caption(), cell.span() - 2), px + CELL / 2, py + CELL,
+                        selected || hover ? Theme.text() : ready ? Theme.pos() : Theme.muted());
+            }
+            if (hover) {
+                if (family) familyTip(path, active, have, mx, my);
+                else tooltip(g, font, r, have, mx, my);
+            }
+        }
+    }
+
+    private static List<String> lastFamily;
+    private static List<Component> familyLines;
+    private static Map<String, Integer> familyHave;
+    private static boolean familyActive;
+
+    private static void familyTip(List<String> steps, boolean active, Map<String, Integer> have, int mx, int my) {
+        tipX = mx;
+        tipY = my;
+        pendingStyle = null;
+        if (steps == lastFamily && familyHave == have && active == familyActive) {
+            pendingTip = familyLines;
+            return;
+        }
+        lastFamily = steps;
+        familyHave = have;
+        familyActive = active;
+        List<Component> tip = new ArrayList<>();
+        tip.add(Component.literal("§f" + (book.branched(steps.getFirst()) ? "Upgrade paths" : "Upgrades")));
+        for (String key : steps) {
+            boolean owned = have.getOrDefault(key, 0) > 0 && !SAME_NAME.contains(key);
+            boolean craftable = done(RECIPES.get(key), have);
+            String label = key.startsWith("[Lvl ") ? ingredientName(key) : key;
+            String prev = book.parent(key);
+            String from = prev != null && book.branched(steps.getFirst()) ? " §8← " + prev : "";
+            tip.add(Component.literal((craftable ? "§a" : "§7") + label + (owned ? " §b✓" : "")
+                    + (craftable ? " §a•" : "") + from));
+        }
+        tip.add(Component.literal(active ? "§8Click to collapse" : "§8Click to expand"));
+        pendingTip = familyLines = tip;
+    }
+
+    // A Forge scan can precede the first sighting of the actual item. Use a temporary
+    // material icon, never serialize it as the server's item or use its lore.
+    private static ItemStack forgeFace(String name) {
+        return OWN_FACES.computeIfAbsent(name, key -> new ItemStack(switch (ForgeRecipes.info(key).category()) {
+            case "Drills", "Pickaxes" -> net.minecraft.world.item.Items.DIAMOND_PICKAXE;
+            case "Perfect Gemstones" -> net.minecraft.world.item.Items.AMETHYST_SHARD;
+            case "Drill Parts" -> net.minecraft.world.item.Items.PISTON;
+            case "Reforge Stones" -> net.minecraft.world.item.Items.PRISMARINE_CRYSTALS;
+            default -> net.minecraft.world.item.Items.IRON_INGOT;
+        }));
+    }
+
     private static void drawGrid(AbstractContainerScreen<?> s, GuiGraphicsExtractor g, Font font, Map<String, Integer> have, int mx, int my) {
         Frame f = frame(s);
         g.nextStratum();
         // Glass, and a pane round each thing rather than round the lot: one big pane
         // over the world is a dim window, three small ones are shelves you can see past.
         // There was a solid look once; nobody wanted it back once this existed.
-        Draw.glass(g, f.catX() - 3, f.gridY() - 3, 23, categories().size() * CELL + 4, 5);
+        Draw.glass(g, f.catX() - 3, f.gridY() - 3, 23, categories().size() * catStep(f) + 4, 5);
         if (f.recentW() > 0) Draw.glass(g, f.recentX() - 1, f.gridY() - 3, f.recentW() + 2, recentPaneH(f), 5);
         Draw.glass(g, f.gridX() - 4, f.y, f.gridW() + 8, f.h, Theme.RADIUS);
 
-        List<String> list = visible();
-        int perPage = f.cols * f.rows;
-        int pages = Math.max(1, (list.size() + perPage - 1) / perPage);
-        page = Math.max(0, Math.min(page, pages - 1));
+        if (expanded != null && unfold.glide(folding ? 0 : 1, 160) <= 0 && folding) {
+            String closed = expanded;
+            expanded = null;
+            folding = false;
+            page = layout(f).pageOf(closed);
+        }
+        RecipeGrid layout = layout(f);
+        int pages = layout.pages.size();
 
         // Which way the content just moved, if it did. Typing is left alone: it resets the
         // page on every key, and a list that twitches while you type is worse than none.
@@ -1527,17 +1895,21 @@ public final class Recipes {
         int hy = f.y + 5;
         chip(g, font, "◀", f.gridX(), hy, 14, mx, my);
         chip(g, font, "▶", f.gridX() + f.gridW() - 14, hy, 14, mx, my);
-        Draw.textCentered(g, font, (page + 1) + " / " + pages, f.gridX() + f.gridW() / 2, hy + 3, Theme.muted());
+        String counter = (page + 1) + "/" + pages;
+        String label = cat == null ? "All" : cat;
+        if (font.width(label) + font.width(counter) + 44 > f.gridW()) label = "";
+        Draw.textCentered(g, font, label.isEmpty() ? counter : label + "   " + counter,
+                f.gridX() + f.gridW() / 2, hy + 3, Theme.text());
 
         // The categories, down the left edge.
-        int cx = f.catX(), cy = f.gridY(), barY = -1, ci = 0;
+        int cx = f.catX(), cy = f.gridY(), barY = -1, ci = 0, step = catStep(f), ch = step - 2;
         for (String c : categories()) {
             boolean on = c == null ? cat == null : c.equals(cat);
-            boolean hover = mx >= cx && mx < cx + 18 && my >= cy && my < cy + 18;
-            slab(g, cx, cy, 18, 18, on ? Theme.accent() : 0, 0.3f, glow(catGlow, ci++, hover));
+            boolean hover = mx >= cx && mx < cx + 18 && my >= cy && my < cy + ch;
+            slab(g, cx, cy, 18, ch, on ? Theme.accent() : 0, 0.3f, glow(catGlow, ci++, hover));
             ItemStack icon = categoryIcon(c);
-            if (icon != null) g.fakeItem(icon, cx + 1, cy + 1);
-            else Draw.textCentered(g, font, c == null ? "All" : c.substring(0, 1), cx + 9, cy + 5, on ? Theme.accent() : Theme.muted());
+            if (icon != null) g.fakeItem(icon, cx + 1, cy + (ch - 16) / 2);
+            else Draw.textCentered(g, font, c == null ? "All" : c.substring(0, 1), cx + 9, cy + (ch - 8) / 2, on ? Theme.accent() : Theme.muted());
             if (on) barY = cy;
             if (hover) {
                 pendingTip = List.of(Component.literal(c == null ? "All" : c));
@@ -1545,12 +1917,12 @@ public final class Recipes {
                 tipX = mx;
                 tipY = my;
             }
-            cy += CELL;
+            cy += step;
         }
         if (barY >= 0) {
             // One bar that travels, as in the menu's sidebar; placed fresh on a new window.
             if (!catBarPlaced) { catBar.set(barY); catBarPlaced = true; }
-            Draw.rect(g, f.catX() - 3, Math.round(catBar.glide(barY, 180)) + 3, 1, 12, Theme.accent());
+            Draw.rect(g, f.catX() - 3, Math.round(catBar.glide(barY, 180)) + (ch - 12) / 2, 1, 12, Theme.accent());
         }
         if (f.recentW() > 0) drawRecent(g, font, f, have, mx, my);
         // The grid.
@@ -1561,26 +1933,7 @@ public final class Recipes {
         boolean clip = (dx != 0 || dy != 0) && panelIn.value() >= 1f;
         if (clip) g.enableScissor(gx, gy, gx + f.gridW(), gy + f.gridH());
         try {
-            for (int i = 0; i < perPage; i++) {
-                int idx = page * perPage + i;
-                if (idx >= list.size()) break;
-                // Rows are submitted in the same painter order. Bound overlap searches
-                // to one row rather than all earlier cells (the main live CPU hotspot).
-                if (i % f.cols == 0) g.nextStratum();
-                // Hit testing stays on the resting cell; only the drawing is pushed.
-                int ix = gx + (i % f.cols) * CELL, iy = gy + (i / f.cols) * CELL;
-                boolean hover = mx >= ix && mx < ix + CELL && my >= iy && my < iy + CELL;
-                int px = ix + dx, py = iy + dy;
-                Recipe r = RECIPES.get(list.get(idx));
-                boolean open = r.name().equals(openRecipe);
-                slab(g, px + 1, py + 1, CELL - 2, CELL - 2, open ? Theme.accent() : done(r, have) ? Theme.pos() : 0,
-                        open ? 0.35f : 0.26f, glow(cellGlow, i, hover));
-                ItemStack icon = ICONS.get(r.name());
-                if (icon != null) g.fakeItem(icon, px + 2, py + 2);
-                else Draw.text(g, font, r.name().substring(0, 1), px + 7, py + 6, Theme.text());
-                if (ForgeRecipes.isForge(r.name())) Draw.text(g, font, "F", px + CELL - 8, py + 2, Theme.accent());
-                if (hover) tooltip(g, font, r, have, mx, my);
-            }
+            drawPage(g, font, have, f, layout.pages.get(page), mx, my, gx + dx, gy + dy);
         } finally {
             if (clip) g.disableScissor();
         }
@@ -1588,7 +1941,7 @@ public final class Recipes {
         // The two keys, said once where the eye lands anyway; nobody reads a settings
         // description to learn a keybind.
         g.nextStratum();
-        Draw.textCentered(g, font, "R: recipe   U: uses  -  over any item", f.gridX() + f.gridW() / 2,
+        Draw.textCentered(g, font, f.cols < 6 ? "R recipe  U uses" : "R  recipe     U  uses", f.gridX() + f.gridW() / 2,
                 f.y + f.h - FOOT + 1, Theme.dim());
 
         // Footer: the search box. The widget draws itself with the screen, UNDER this
@@ -1613,7 +1966,7 @@ public final class Recipes {
 
     /** The recent pane spans the category column exactly: top with the first icon, bottom with the last. */
     private static int recentPaneH(Frame f) {
-        return Math.max(categories().size() * CELL + 4, 18 + RECENT_MAX * RECENT_ROW);
+        return Math.max(categories().size() * catStep(f) + 4, 18 + RECENT_MAX * RECENT_ROW);
     }
 
     /** Rows stretch so six of them fill the pane under its label. */
@@ -1644,9 +1997,9 @@ public final class Recipes {
             boolean isOpen = name.equals(openRecipe);
             slab(g, x, ry, f.recentW(), rh - 1, isOpen ? Theme.accent() : done ? Theme.pos() : 0,
                     isOpen ? 0.32f : 0.18f, glow(recentGlow, i, hover));
-            ItemStack icon = ICONS.get(name);
+            ItemStack icon = still(recipeIcon(name), hover);
             if (icon != null) g.fakeItem(icon, x + 1, ry + (rh - 16) / 2);
-            Draw.text(g, font, fit(font, name, f.recentW() - 32), x + 20, ry + (rh - 8) / 2,
+            Draw.text(g, font, fit(font, name.startsWith("[Lvl 1] ") ? name.substring(8) : name, f.recentW() - 32), x + 20, ry + (rh - 8) / 2,
                     done ? Theme.pos() : Theme.text());
             boolean overX = hover && mx >= x + f.recentW() - 12;
             Draw.text(g, font, "x", x + f.recentW() - 9, ry + (rh - 8) / 2, overX ? Theme.neg() : Theme.dim());
@@ -1720,7 +2073,9 @@ public final class Recipes {
         // The item as the game would show it - its stats and what it does - because
         // "what does this even give" is the question a grid of icons raises first.
         // Kept as components, font and all: see itemLines.
-        if (icon != null) {
+        if (petPages.containsKey(petFamily(r.name()))) {
+            item.add(Component.literal(ingredientName(r.name())).withColor(PET_COLOURS[petTier(r.name())] & 0xFFFFFF));
+        } else if (icon != null) {
             item.addAll(itemLines(icon));
             lines.add("");
         } else {
@@ -1729,6 +2084,7 @@ public final class Recipes {
         ForgeRecipes.Info forge = ForgeRecipes.info(r.name());
         if (forge != null) {
             lines.add("§6Forge craft: " + forge.category() + (forge.duration().isBlank() ? "" : " • " + forge.duration()));
+            if (forgeFees.containsKey(r.name())) lines.add("§6Fee  " + forgeFees.get(r.name()) + " §7(purse unchecked)");
             Work work = work(r.name(), 1, have, new HashSet<>());
             if (work.total() > forge.durationMs()) lines.add("§eFull build: " + time(work.wall()) + " on " + FORGE_SLOTS + " slots");
             List<String> missing = pooledMissingLines(fullCost(r, have), have, 4);
@@ -1739,6 +2095,8 @@ public final class Recipes {
             if (!forge.requirement().isBlank()) lines.add("§7" + forge.requirement());
             lines.add("");
         }
+        if (book != null && book.parent(r.name()) != null)
+            lines.add("§7Upgrades from " + ingredientName(book.parent(r.name())));
         for (Ingredient i : r.needs()) {
             int got = have.getOrDefault(i.name(), 0);
             lines.add((got >= i.count() ? "§a" : "§c")
@@ -1819,7 +2177,7 @@ public final class Recipes {
      * for all of it.
      */
     private static Work work(String item, int count, Map<String, Integer> have, Set<String> path) {
-        Recipe r = RECIPES.get(item);
+        Recipe r = path.isEmpty() ? RECIPES.get(item) : making(item);
         if (r == null || count <= 0 || !path.add(item)) return new Work(0, 0);
         ForgeRecipes.Info info = ForgeRecipes.info(item);
         long dur = info == null ? 0 : info.durationMs();
@@ -1922,26 +2280,37 @@ public final class Recipes {
             Recipe r = RECIPES.get(openRecipe);
             if (r == null) return;
             int ny = y + 20;
-            ItemStack icon = ICONS.get(r.name());
+            ItemStack icon = recipeIcon(r.name());
             if (icon != null) g.fakeItem(icon, x, ny - 4);
-            Draw.text(g, font, fit(font, r.name(), v.w - PAD * 2 - 22), x + 20, ny, Theme.text());
-            if (r.count() > 1) Draw.textRight(g, font, "x" + r.count(), v.x + v.w - PAD, ny, Theme.muted());
+            String family = petFamily(r.name());
+            List<String> pages = petPages.get(family);
+            String title = pages == null ? r.name() : TIERS.get(petTier(r.name())) + " " + family.substring(8);
+            String amount = r.count() > 1 ? "x" + r.count() : "";
+            Draw.text(g, font, fit(font, title, v.w - PAD * 2 - 22 - font.width(amount)), x + 20, ny,
+                    pages == null ? Theme.text() : PET_COLOURS[petTier(r.name())]);
+            if (!amount.isEmpty()) Draw.textRight(g, font, amount, v.x + v.w - PAD, ny, Theme.muted());
             ForgeRecipes.Info forge = ForgeRecipes.info(r.name());
-            int forgeLine = forge == null ? 0 : 10;
+            int forgeLine = forgeHeight(r);
             if (forge != null) {
-                String line = "Forge: " + forge.category() + (forge.duration().isBlank() ? "" : " • " + forge.duration());
-                Draw.text(g, font, fit(font, line, v.w - PAD * 2 - 22), x + 20, ny + 10, Theme.accent());
+                String line = (forgeOnly.containsKey(r.name()) ? "Forge inputs" : "Forge");
+                if (!forge.duration().isBlank()) line += " · " + forge.duration();
+                Draw.text(g, font, fit(font, line, v.w - PAD * 2 - 22), x + 20, ny + 10, Theme.muted());
+                if (forgeFees.containsKey(r.name())) {
+                    String fee = forgeFees.get(r.name());
+                    Draw.text(g, font, fit(font, fee, v.w - PAD * 2 - 22), x + 20, ny + 20, 0xFFFFCC66);
+                }
             }
             // What the numbers count, said in words, and a click away from the other;
             // beside it, whether the list is the recipe's own cells or everything under them.
             // Two rows, not one: side by side they ran off the box, and a chip that
             // hangs outside it lights up but takes no click.
-            chip(g, font, "Counting: " + scope.toLowerCase(), x, ny + 12 + forgeLine, 0, mx, my);
+            chip(g, font, scopeLabel(v), x, ny + 12 + forgeLine, 0, mx, my);
             chip(g, font, fullCost ? "Cost: full" : "Cost: recipe", x, ny + 12 + forgeLine + SCOPE_H, 0, mx, my);
 
             int gx = x, gy = ny + 14 + forgeLine + 2 * SCOPE_H;
             int lx = gx + 3 * CELL + 6, ly = gy + 2;
             List<Ingredient> list = fullCost ? fullCost(r, have) : r.needs();
+            list = costPage(g, font, v, r, list, gy, mx, my);
             // The list's height is needed before it is drawn, for the pane under it.
             int listH = 0;
             for (Ingredient in : list) {
@@ -1957,15 +2326,18 @@ public final class Recipes {
                 boolean hover = in != null && mx >= cx && mx < cx + CELL && my >= cy && my < cy + CELL;
                 slab(g, cx + 1, cy + 1, CELL - 2, CELL - 2, 0, 0, hover);
                 if (in == null) continue;
-                ItemStack st = ICONS.get(in.name());
+                ItemStack st = recipeIcon(in.name());
                 if (st != null) {
                     g.fakeItem(st, cx + 2, cy + 2);
                     if (in.count() > 1) g.itemDecorations(font, st.copyWithCount(in.count()), cx + 2, cy + 2);
                 } else {
                     Draw.text(g, font, String.valueOf(in.count()), cx + 6, cy + 6, Theme.text());
                 }
-                if (RECIPES.containsKey(in.name())) Draw.rect(g, cx + 2, cy + CELL - 3, CELL - 4, 1, Theme.accent());
-                if (hover && st != null) itemTip(st, mx, my);
+                if (making(in.name()) != null) Draw.rect(g, cx + 2, cy + CELL - 3, CELL - 4, 1, Theme.accent());
+                if (hover) {
+                    if (st != null && ICONS.containsKey(in.name()) && !petPages.containsKey(petFamily(in.name()))) itemTip(st, mx, my);
+                    else petTip(in.name(), mx, my);
+                }
             }
             if (list.isEmpty()) Draw.text(g, font, "nothing needed", lx, ly, Theme.pos());
             for (Ingredient in : list) {
@@ -1981,7 +2353,8 @@ public final class Recipes {
                 }
                 if (mx >= lx && mx < v.x + v.w - PAD && my >= ly - 1 && my < ly + rowH - 1) {
                     ItemStack st = ICONS.get(in.name());
-                    if (st != null) itemTip(st, mx, my);
+                    if (petPages.containsKey(petFamily(in.name()))) petTip(in.name(), mx, my);
+                    else if (st != null) itemTip(st, mx, my);
                     else {
                         pendingTip = List.of(Component.literal(in.name()));
                         pendingStyle = null;
@@ -1994,11 +2367,58 @@ public final class Recipes {
             usesGrid(g, font, v, r.name(), have, x, uy, mx, my, "Used in");
         } else {
             Draw.glassInner(g, x - 3, y + 31, v.w - PAD * 2 + 6, v.y + v.h - 5 - (y + 31), 5);
-            ItemStack icon = ICONS.get(openUses);
+            ItemStack icon = recipeIcon(openUses);
             if (icon != null) g.fakeItem(icon, x, y + 16);
             Draw.text(g, font, fit(font, openUses, v.w - PAD * 2 - 22), x + 20, y + 20, Theme.text());
             usesGrid(g, font, v, openUses, have, x, y + 34, mx, my, "Used in");
         }
+    }
+
+    private static int forgeHeight(Recipe r) {
+        return forgeFees.containsKey(r.name()) ? 20 : ForgeRecipes.isForge(r.name()) ? 10 : 0;
+    }
+
+    private static String scopeLabel(Viewer v) {
+        if (v.w < 136) return ALL.equals(scope) ? "Inv + storage" : "Inventory";
+        if (v.w < 180) return scope;
+        return "Counting: " + scope.toLowerCase(Locale.ROOT);
+    }
+
+    private static void petTip(String key, int mx, int my) {
+        pendingTip = List.of(Component.literal(ingredientName(key)));
+        pendingStyle = null;
+        tipX = mx;
+        tipY = my;
+    }
+
+    private static final int[] PET_COLOURS = {0xFFFFFFFF, 0xFF55FF55, 0xFF7799FF, 0xFFC681FF, 0xFFFFAA00, 0xFFFF55FF, 0xFF55FFFF};
+
+    private static Recipe pagedRecipe;
+    private static int costIndex;
+    private static boolean pagedFull;
+
+    // A full multi-tier cost can exceed the viewer. Reserve space for the
+    // longest rows so counts changing in storage never move the page boundary.
+    private static List<Ingredient> costPage(GuiGraphicsExtractor g, Font font, Viewer v, Recipe r,
+                                             List<Ingredient> list, int gy, double mx, double my) {
+        if (pagedRecipe != r || pagedFull != fullCost) {
+            pagedRecipe = r;
+            pagedFull = fullCost;
+            costIndex = 0;
+        }
+        if (list.size() * 20 <= v.y + v.h - gy - 24) return list;
+        int perPage = Math.max(1, (v.y + v.h - gy - 24) / 20);
+        if (list.size() <= perPage) return list;
+        int pages = Math.ceilDiv(list.size(), perPage);
+        costIndex = Math.min(costIndex, pages - 1);
+        String label = (costIndex + 1) + "/" + pages + " ▶";
+        int w = font.width(label) + 10, x = v.x + v.w - PAD - w, y = gy - SCOPE_H - 2;
+        if (g != null) chip(g, font, label, x, y, w, (int) mx, (int) my);
+        else if (mx >= x && mx < x + w && my >= y && my < y + 14) {
+            costIndex = (costIndex + 1) % pages;
+            return null;
+        }
+        return list.subList(costIndex * perPage, Math.min(list.size(), (costIndex + 1) * perPage));
     }
 
     /**
@@ -2038,7 +2458,7 @@ public final class Recipes {
                 Slot sl = slots.get(i);
                 if (sl.container != inv) continue;
                 ItemStack st = sl.getItem();
-                if (!st.isEmpty() && name(st).equals(in.name()) && st.getCount() >= in.count()) {
+                if (!st.isEmpty() && stackKey(st).equals(in.name()) && st.getCount() >= in.count()) {
                     from = i;
                     break;
                 }
@@ -2067,7 +2487,10 @@ public final class Recipes {
         List<Recipe> cached = usesCache.get(item);
         if (cached != null) return cached;
         List<Recipe> out = new ArrayList<>();
-        for (Recipe r : RECIPES.values()) if (r.uses(item)) out.add(r);
+        Set<String> families = new HashSet<>();
+        for (Recipe r : RECIPES.values()) {
+            if (r.uses(item) && families.add(petFamily(r.name()))) out.add(r);
+        }
         if (usesCache.size() >= 512) usesCache.clear();
         List<Recipe> result = List.copyOf(out);
         usesCache.put(item, result);
@@ -2088,7 +2511,7 @@ public final class Recipes {
             if (cy + CELL > v.y + v.h) break;
             boolean hover = mx >= cx && mx < cx + CELL && my >= cy && my < cy + CELL;
             slab(g, cx + 1, cy + 1, CELL - 2, CELL - 2, 0, 0, hover);
-            ItemStack st = ICONS.get(r.name());
+            ItemStack st = recipeIcon(r.name());
             if (st != null) g.fakeItem(st, cx + 2, cy + 2);
             if (hover) tooltip(g, font, r, have, mx, my);
             i++;
@@ -2110,10 +2533,22 @@ public final class Recipes {
         return s.substring(0, Math.max(1, head)) + "…" + end;
     }
 
+    /** Kept: the recent rows and the viewer asked for the same few names every frame, and
+     *  a long one measured itself again for every character it lost. */
+    private static final Map<String, String> FIT = new HashMap<>();
+
     private static String fit(Font font, String s, int w) {
-        if (font.width(s) <= w) return s;
-        while (s.length() > 1 && font.width(s + "…") > w) s = s.substring(0, s.length() - 1);
-        return s + "…";
+        String key = w + "\0" + s;
+        String done = FIT.get(key);
+        if (done != null) return done;
+        String out = s;
+        if (font.width(out) > w) {
+            while (out.length() > 1 && font.width(out + "…") > w) out = out.substring(0, out.length() - 1);
+            out += "…";
+        }
+        if (FIT.size() >= 2048) FIT.clear();
+        FIT.put(key, out);
+        return out;
     }
 
     private static int ingredientRowH(Font font, Viewer v, int lx, String count, String name) {
@@ -2210,7 +2645,30 @@ public final class Recipes {
                 || lower.contains("perfect ");
     }
 
-    private static String ingredientName(String name) {
+    // Keep every tier. The inventory browser intentionally de-duplicates pet families,
+    // but an upgrade checklist needs each tier and its own previous-pet requirement.
+    static List<Recipe> withIngredient(String key) {
+        List<Recipe> result = new ArrayList<>();
+        for (Recipe r : RECIPES.values()) if (r.uses(key)) result.add(r);
+        if (RECIPES.containsKey(key) && !result.contains(RECIPES.get(key))) result.add(RECIPES.get(key));
+        return List.copyOf(result);
+    }
+
+    public static String ownedKey(com.endsight.profile.ProfileData.Item item) {
+        String name = item.name();
+        if (!name.startsWith("[Lvl ")) return name;
+        String family = petFamily(name);
+        // A missing or unrecognised rarity cannot satisfy a common pet requirement.
+        var data = com.endsight.profile.ProfileData.object(item.raw(), "item_data");
+        if (!data.has("rarity")) return null;
+        for (int i=0;i<TIERS.size();i++)
+            if (TIERS.get(i).equalsIgnoreCase(item.rarity())) return petKey(family,i);
+        return null;
+    }
+
+    static String ingredientName(String name) {
+        if (name.startsWith("[Lvl 1] ") && petPages.containsKey(petFamily(name)))
+            return TIERS.get(petTier(name)) + " " + petFamily(name).substring(8);
         return name.replace("Refined ", "Ref. ")
                 .replace("Enchanted ", "Ench. ")
                 .replace("Crying Obsidian", "Crying Obs.");
@@ -2297,27 +2755,21 @@ public final class Recipes {
         }
         // Categories.
         if (mx >= f.catX() && mx < f.catX() + 18) {
-            int i = (int) ((my - f.gridY()) / CELL);
+            int i = (int) ((my - f.gridY()) / catStep(f));
             List<String> cats = categories();
             if (my >= f.gridY() && i >= 0 && i < cats.size()) {
                 cat = cats.get(i);
+                expanded = null;
                 page = 0;
             }
             return true;
         }
-        // The grid.
-        List<String> list = visible();
-        int perPage = f.cols * f.rows;
-        int gx = f.gridX(), gy = f.gridY();
-        if (mx >= gx && mx < gx + f.gridW() && my >= gy && my < gy + f.gridH()) {
-            int i = (int) ((my - gy) / CELL) * f.cols + (int) ((mx - gx) / CELL);
-            int idx = page * perPage + i;
-            if (idx < list.size()) {
-                if (button == 1) openUses(list.get(idx));
-                else openRecipe(list.get(idx));
-                return true;
-            }
-            return false;
+        RecipeGrid.Cell hit = hitCell(f, mx, my);
+        if (hit != null) {
+            if (button == 1) openUses(displayed(hit));
+            else if (!hit.tier() && book.tiers(hit.key()).size() > 1) toggleFamily(hit.key(), f);
+            else openRecipe(displayed(hit));
+            return true;
         }
         return false;
     }
@@ -2349,9 +2801,9 @@ public final class Recipes {
                 close();
                 return true;
             }
-            int forgeLine = ForgeRecipes.isForge(r.name()) ? 10 : 0;
+            int forgeLine = forgeHeight(r);
             int cy0 = y + 20 + 12 + forgeLine;
-            int cw = font.width("Counting: " + scope.toLowerCase()) + 10;
+            int cw = font.width(scopeLabel(v)) + 10;
             if (my >= cy0 && my < cy0 + 14 && mx < x + cw) {
                 scope = ALL.equals(scope) ? INV : ALL;
                 return true;
@@ -2368,17 +2820,19 @@ public final class Recipes {
                 Ingredient in = r.grid()[i];
                 if (in != null && mx >= cx && mx < cx + CELL && my >= cy && my < cy + CELL) {
                     if (button == 1) openUses(in.name());
-                    else if (RECIPES.containsKey(in.name())) openRecipe(in.name());
+                    else if (making(in.name()) != null) openRecipe(in.name());
                     return true;
                 }
             }
             Map<String, Integer> have = holdings();
             List<Ingredient> list = fullCost ? fullCost(r, have) : r.needs();
+            list = costPage(null, font, v, r, list, gy, mx, my);
+            if (list == null) return true;
             int ly = gy + 2;
             for (Ingredient in : list) {
                 int got = have.getOrDefault(in.name(), 0);
                 ly += ingredientRowH(font, v, x + 3 * CELL + 6,
-                        ingredientCount(in.name(), got, in.count()), in.name());
+                        ingredientCount(in.name(), got, in.count()), ingredientName(in.name()));
             }
             int uy = Math.max(ly, gy + 3 * CELL) + 6 + 11;
             clickUses(v, r.name(), x, uy, mx, my);
@@ -2401,6 +2855,8 @@ public final class Recipes {
     }
 
     private static void openRecipe(String name) {
+        String start = index().root(name);
+        RECENT.removeIf(n -> start.equals(book.root(n)));
         touchRecent(name);
         if (name.equals(openRecipe)) return;
         if (openRecipe != null) trail.add("r:" + openRecipe);

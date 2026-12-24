@@ -48,7 +48,7 @@ public final class ShinyNodes {
                 }, List.of(
                         new Setting.Color("Node colour", "Pick a solid colour or Chroma.",
                                 () -> colour, value -> colour = value),
-                        new Setting.Slider("Node width", "Thickness of the bright outline.",
+                        new Setting.Slider("Node width", "Thickness of the outline.",
                                 2, 6, .5, () -> width, value -> width = value, "px")));
     }
 

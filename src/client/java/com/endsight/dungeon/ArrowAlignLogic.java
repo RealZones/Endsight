@@ -6,7 +6,7 @@ import java.util.List;
 /**
  * The arrow device in the Goldor phase: a five-by-five wall of item frames, each arrow to be
  * turned to the direction its route needs. The nine routes, indexed (z * 5 + y); -1 is a cell
- * with no frame. Checked against the board Dragsim built in the 2026-11-09 recording, which
+ * with no frame. Checked against the board Dragsim built in the 2026-11-09 run, which
  * fits route 4 and no other.
  */
 final class ArrowAlignLogic {

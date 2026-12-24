@@ -40,20 +40,16 @@ public final class CopyChat {
         return new Module("qol.copychat", "Copy Chat",
                 "Right-click a chat line to copy it.", "Chat",
                 () -> enabled, v -> enabled = v,
-                concat(List.of(
-                        new Setting.Toggle("Drops automatically",
-                                "Each drop's name goes to the clipboard as it lands.",
+                List.of(new Setting.Toggle("Drops automatically",
+                                "Copies each drop's name as it lands.",
                                 () -> drops, v -> drops = v),
                         new Setting.Choice("Copy from",
                                 "Lowest tier that gets copied.",
-                                Drops.TIERS, () -> minTier, v -> minTier = v)),
-                        Drops.tierNotes()));
-    }
-
-    private static List<Setting> concat(List<Setting> a, List<Setting> b) {
-        List<Setting> out = new java.util.ArrayList<>(a);
-        out.addAll(b);
-        return out;
+                                Drops.TIERS, () -> minTier, v -> minTier = v),
+                        // The page used to print every item name there is, as four grey paragraphs.
+                        new Setting.Action("Drop tiers", "Every drop and its tier.", "Open",
+                                () -> Minecraft.getInstance().setScreen(
+                                        new DropPickerScreen(Minecraft.getInstance().screen, true)))));
     }
 
     public static void init() {

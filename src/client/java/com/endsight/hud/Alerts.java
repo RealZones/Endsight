@@ -57,6 +57,8 @@ public final class Alerts {
     /** Whether the inventory was full last tick, so the alert fires once per filling. */
     private static boolean wasFull;
 
+    public static boolean canPlaySound() { return enabled && sound; }
+
     public static Module module() {
         return new Module("alerts", "Alerts",
                 "Gameplay alerts for bosses, Goop Bait, inventory and stash.", "Alerts",
@@ -159,6 +161,10 @@ public final class Alerts {
     private static void ping() {
         Minecraft mc = Minecraft.getInstance();
         if (sound && mc.player != null) mc.player.playSound(SoundEvents.NOTE_BLOCK_PLING.value(), 1f, 1.6f);
+    }
+
+    public static void starfallPing() {
+        if (enabled) ping();
     }
 
     // ── what the modules ask ──────────────────────────────────────────────────

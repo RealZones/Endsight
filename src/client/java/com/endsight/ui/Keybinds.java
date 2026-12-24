@@ -163,33 +163,21 @@ public final class Keybinds {
      */
     public static void chip(GuiGraphicsExtractor g, Font font, String id, int x, int y,
                             float hover, boolean listening) {
-        chip(g, font, id, x, y, hover, listening, false);
-    }
-
-    /**
-     * {@code onTile} is for a chip on a raised card. The usual bound chip is raised itself,
-     * so it vanished into the tile and left a key name floating there; a bound key is also
-     * what you look for across a grid of tiles, so it takes the accent.
-     */
-    public static void chip(GuiGraphicsExtractor g, Font font, String id, int x, int y,
-                            float hover, boolean listening, boolean onTile) {
         int key = get(id);
-        boolean accented = onTile && key != NONE && !listening;
         int fill = listening ? Draw.alpha(Theme.accent(), 0.28f)
-                : accented ? Draw.alpha(Theme.accent(), 0.2f + 0.14f * hover)
-                : Draw.lerp(key == NONE ? Theme.bg() : Theme.raised(), Theme.hover(), hover);
-        Draw.roundedRect(g, x, y, CHIP_W, CHIP_H, Theme.RADIUS - 2, fill);
+                : Draw.lerp(key == NONE ? Theme.bg() : Theme.control(), Theme.hover(), hover);
+        Draw.roundedRect(g, x, y, CHIP_W, CHIP_H, 3, fill);
         if (key == NONE && !listening) {
-            Draw.roundedOutline(g, x, y, CHIP_W, CHIP_H, Theme.RADIUS - 2, Theme.line(), Theme.bg());
+            Draw.roundedOutline(g, x, y, CHIP_W, CHIP_H, 3, Draw.lerp(Theme.line(), Theme.hover(), hover), Theme.bg());
         }
         // A bare dash looked like a disabled control in the module list. "Bind"
         // makes an empty, clickable key slot understandable without a tooltip.
         String text = listening ? "..." : key == NONE ? "Bind" : label(key);
         Draw.textCentered(g, font, text, x + CHIP_W / 2, y + 4,
                 listening ? Theme.accent()
-                        : accented ? Draw.lerp(Theme.accent(), Theme.text(), hover)
-                        : key == NONE ? Draw.lerp(Theme.dim(), Theme.muted(), hover)
-                        : Draw.lerp(Theme.muted(), Theme.text(), hover));
+                        // A key you set is a value, so it reads like one. An empty slot stays quieter.
+                        : key == NONE ? Draw.lerp(Theme.muted(), Theme.text(), hover)
+                        : Theme.text());
     }
 
 }

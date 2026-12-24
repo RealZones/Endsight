@@ -75,8 +75,8 @@ public final class ChatHudDrag {
                 int[] b = hot == null ? null : HudLayout.bounds(hot);
                 if (b == null) return;
                 // A faint outline says "this can be moved"; full strength while it is moving.
-                Draw.roundedOutline(g, b[0] - 2, b[1] - 2, b[2] + 4, b[3] + 4, 3,
-                        Draw.alpha(Theme.accent(), dragging != null ? 1f : .45f), 0x00000000);
+                Draw.roundedRing(g, b[0] - 2, b[1] - 2, b[2] + 4, b[3] + 4, 3,
+                        Draw.alpha(Theme.accent(), dragging != null ? 1f : .45f));
                 int guide = Draw.alpha(Theme.accent(), 0.55f);
                 if (dragging != null && guideX != Integer.MIN_VALUE) g.fill(guideX, 0, guideX + 1, s.height, guide);
                 if (dragging != null && guideY != Integer.MIN_VALUE) g.fill(0, guideY, s.width, guideY + 1, guide);

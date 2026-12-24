@@ -260,6 +260,12 @@ public final class NpcPrices {
         String k = key(item);
         Long own = custom.get(k);
         if (own != null) return new Price(own, "Custom", 0);
+        return fallbackPrice(item);
+    }
+
+    public static Price fallbackPrice(String item) {
+        if (item == null || ambiguousPet(item) || !priceable(item)) return null;
+        String k=key(item);
         Evidence learned = sales.get(k);
         if (learning && learned != null && learned.confirmed > 0)
             return new Price(learned.confirmed, "Learned sale", learned.matches);

@@ -238,6 +238,7 @@ public final class ZealotTrackerChecks {
         var partial = ZealotTracker.profitBreakdown(new int[]{0, 0, 1, 0, 1, 0});
         yes(partial.getLast().contains("unpriced"), "tooltip silently omitted unpriced contribution");
         yes(NpcPrices.ZEALOT_ITEMS.size() == 4, "hidden items expanded the compact item list");
+        com.endsight.hud.HudFocus.enabled = false;
         int[] bounds = {10, 20, 200, 115};
         // The shared tracker uses 2px padding, a 13px header and 11px rows.
         // These boundaries follow the current visible rows rather than the former card.
@@ -248,6 +249,13 @@ public final class ZealotTrackerChecks {
         yes(!ZealotTracker.profitHovered(bounds, 1, 210, 101), "outside HUD showed tooltip");
         yes(ZealotTracker.profitHovered(new int[]{10, 20, 300, 173}, 1.5f, 15, 142), "scaled hover missed row");
         yes(!ZealotTracker.profitHovered(null, 1, 15, 100), "hidden HUD showed tooltip");
+        com.endsight.hud.HudFocus.enabled = true;
+        int[] focus = {10, 20, 210, 125};
+        yes(!ZealotTracker.profitHovered(focus, 1, 15, 105), "focus item showed profit tooltip");
+        yes(ZealotTracker.profitHovered(focus, 1, 15, 106), "focus profit missed first pixel");
+        yes(ZealotTracker.profitHovered(focus, 1, 15, 127), "focus hourly missed last pixel");
+        yes(!ZealotTracker.profitHovered(focus, 1, 15, 128), "focus time showed profit tooltip");
+        yes(ZealotTracker.profitHovered(new int[]{10,20,315,188},1.5f,15,149), "scaled focus tooltip missed");
         reset.invoke(null);
         eq(count("endermanPets"), 0, "hidden pet count survived session reset");
         eq(count("spicyWarts"), 0, "hidden wart count survived session reset");

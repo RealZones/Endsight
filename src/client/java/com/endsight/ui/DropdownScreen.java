@@ -38,15 +38,21 @@ public final class DropdownScreen extends Screen {
      * label on the left, value on the right - with a track under each slider, and get the
      * room for it.
      */
-    private static final int W = 124, HEAD = 18, ROW = 14, SROW = 14, SLIDER = 22, GAP = 6, MARGIN = 10, STRIP = 3,
+    private static final int W = 124, HEAD = 22, ROW = 18, GAP = 8, MARGIN = 10,
             PAD = 8, TOP = 30, SEARCH_W = 180;
-    /**
-     * Fixed colours, not the theme: this style is asked for by its look, so it keeps it
-     * whatever palette the rest of the mod wears. Sampled from a screenshot of the original.
-     */
-    private static final int HEADER = 0xFF04309C, BODY = 0xFF191919, ON = 0xFF0546E2, ON_HOT = 0xFF1A5CF0,
-            EDGE = 0xFF072E9C, HOT = 0xFF262626, TEXT = 0xFFD8D8D8, ON_TEXT = 0xFFB4DCFF, SUB = 0xFF121212,
-            DIM = 0xFF8A8A8A, WHITE = 0xFFFFFFFF, TRACK = 0xFF3A3A3A;
+    private int HEADER, BODY, ON, EDGE, TEXT, DIM, WHITE;
+    private Palette painted;
+    private void colours() {
+        if (painted == Theme.palette()) return;
+        painted = Theme.palette();
+        BODY = Theme.bg();
+        HEADER = Draw.lerp(Theme.surface(), Theme.accent(), .15f);
+        EDGE = Draw.lerp(Theme.surface(), Theme.accent(), .56f);
+        ON = Draw.lerp(BODY, Theme.accent(), .13f);
+        TEXT = Draw.lerp(Theme.muted(), Theme.text(), .65f);
+        DIM = Theme.muted();
+        WHITE = Theme.text();
+    }
     private static final String MENU = "Menu";
 
     /** Kept for the session, so the columns are where you left them next time you open it. */
@@ -101,12 +107,6 @@ public final class DropdownScreen extends Screen {
             registry.grouped(category, query).values().forEach(mods::addAll);
             if (!mods.isEmpty()) out.add(new Panel(category, mods));
         }
-        // The menu's own doors, as one more column, so the board needs no bar of its own.
-        if (query.isBlank()) out.add(new Panel(MENU, List.of(
-                Module.group("@menu.hud", "Edit HUD", "Move and resize your readouts.", MENU, List.of()),
-                Module.group("@menu.chatdrag", "Drag HUD in chat", "Open chat and drag a readout where it is.", MENU, List.of()),
-                Module.group("@menu.appearance", "Appearance", "Theme and menu style.", MENU, List.of()),
-                Module.group("@menu.reset", "Reset layout", "Put every column back and close everything.", MENU, List.of()))));
         for (Panel p : out) if (!order.contains(p.title())) order.add(p.title());
         out.sort((a, b) -> Integer.compare(order.indexOf(a.title()), order.indexOf(b.title())));
         return out;
@@ -160,7 +160,7 @@ public final class DropdownScreen extends Screen {
                 y = at[1] - scroll;
                 col = -1;
             } else {
-                x = MARGIN + col * (W + GAP);
+                x = Math.max(MARGIN, (width-Math.min(cols,natural.size())*(W+GAP)+GAP)/2) + col * (W + GAP);
                 y = colBottom[col] - scroll;
             }
             List<Hit> mine = new ArrayList<>();
@@ -178,8 +178,12 @@ public final class DropdownScreen extends Screen {
             if (col >= 0) colBottom[col] = ry + scroll + 2 + GAP * 2;
             contentBottom = Math.max(contentBottom, ry + scroll);
         }
+        int first=hits.size();
+        tray(panels);
+        List<Hit> floating=new ArrayList<>(hits.subList(first,hits.size()));
+        hits.subList(first,hits.size()).clear();
         // Closing a module shrinks the board; a scroll past its new end hid everything.
-        int max = Math.max(0, contentBottom - (height - 30));
+        int max = Math.max(0, contentBottom - (height - reserved()));
         if (scroll > max) {
             scroll = max;
             layout();
@@ -187,6 +191,8 @@ public final class DropdownScreen extends Screen {
         }
         // Hits go in drawing order, so the column on top answers the click.
         for (Panel p : panels) hits.addAll(own.get(p.title()));
+        hits.addAll(floating);
+        tools(null);
     }
 
     private static int rank(List<String> cats, String title) {
@@ -194,61 +200,119 @@ public final class DropdownScreen extends Screen {
         return i < 0 ? Integer.MAX_VALUE : i;   // the Menu column goes last
     }
 
-    private int moduleRows(String panel, Module m, int x, int y) {
-        Runnable openIt = m.hasSettings() ? () -> flip(open, m.id()) : null;
-        Runnable left = m.togglable() ? m::toggle : openIt;
-        if (m.id().equals("@menu.hud")) left = HudPlacementScreen::open;
-        // The pages menu has this as a switch beside Edit HUD; the dropdown had no way to it.
-        if (m.id().equals("@menu.reset")) left = this::resetLayout;
-        if (m.id().equals("@menu.chatdrag"))
-            left = () -> com.endsight.hud.ChatHudDrag.enabled(!com.endsight.hud.ChatHudDrag.enabled());
-        if (m.id().equals("@menu.appearance"))
-            left = () -> minecraft.setScreen(new SettingsScreen(this, "Endsight", EndsightScreen.appearance()));
-        Runnable middle = m.togglable() ? () -> binding = Keybinds.moduleId(m) : null;
-        hits.add(new Hit(x, y, W, ROW, panel, left, openIt, middle, null, m.description()));
-        y += ROW;
-        if (!open.contains(m.id())) return y;
-        boolean more = false;
-        for (Setting s : m.settings()) {
-            int h = rowHeight(s);
-            if (s instanceof Setting.Section) {
-                // Not clickable; it only takes its room.
-            } else if (s instanceof Setting.Toggle t) {
-                hits.add(new Hit(x, y, W, h, panel, () -> t.set().accept(!t.get().getAsBoolean()), null, null, null, t.description()));
-            } else if (s instanceof Setting.Slider sl) {
-                hits.add(new Hit(x, y, W, h, panel, null, null, null, sl, sl.description()));
-            } else if (s instanceof Setting.Choice c) {
-                hits.add(new Hit(x, y, W, h, panel, () -> c.next(1), () -> c.next(-1), null, null, c.description()));
-            } else if (s instanceof Setting.Action a) {
-                hits.add(new Hit(x, y, W, h, panel, a.run(), null, null, null, a.description()));
-            } else if (s instanceof Setting.KeyAction k) {
-                hits.add(new Hit(x, y, W, h, panel, k.run(), null, () -> binding = k.id(), null,
-                        k.description() + " Middle-click to bind."));
-            } else {
-                // Colours, text, keybind lists and notes need room a column does not have.
-                // They are not dropped: one row hands the module to its full page.
-                more = true;
-                continue;
+    private static final String TRAY = "@tray";
+    private Module active;
+    private int trayX, trayY, trayW, trayH;
+    private List<Setting> quick = List.of();
+    private final Map<Object,Anim> switches = new HashMap<>();
+    private final Anim slideIn = new Anim();
+    private void expand(Module m) {
+        boolean closing = open.contains(m.id());
+        open.clear();
+        if (!closing) open.add(m.id());
+        slideIn.set(0);
+    }
+    private void browse(Module m) {
+        minecraft.setScreen(new EndsightScreen("Endsight",registry).detail(m,this));
+    }
+    private void tools(GuiGraphicsExtractor g) {
+        int y=height-25, x=(width-Math.min(width-8,416))/2, size=Math.min(width-8,416)/6;
+        Chrome c=g==null?null:new Chrome(g,font);
+        String[] labels={"Edit HUD","Keys","Interface","Chat drag","Reset","Pages"};
+        Runnable[] runs={HudPlacementScreen::open,()->minecraft.setScreen(new EndsightScreen("Endsight",registry).shortcuts().returnTo(this)),
+                ()->browse(EndsightScreen.appearance()),()->com.endsight.hud.ChatHudDrag.enabled(!com.endsight.hud.ChatHudDrag.enabled()),
+                this::resetLayout,()->Theme.menuStyle("Pages")};
+        for (int i=0;i<labels.length;i++,x+=size) {
+            if (c==null) hits.add(new Hit(x,y,size-2,18,TRAY,runs[i],null,null,null,
+                    i==4?"Reset column positions":i==3?"Drag HUD layers in chat":""));
+            else c.button(x,y,size-2,labels[i],i==3 && com.endsight.hud.ChatHudDrag.enabled()
+                    || lastX>=x && lastX<x+size && lastY>=y && lastY<y+18);
+        }
+    }
+    private int reserved() { return active==null?35:trayH+42; }
+    private void tray(List<Panel> panels) {
+        active=null;
+        if (open.isEmpty()) return;
+        for (Panel p:panels) for (Module m:p.modules()) if (open.contains(m.id())) active=m;
+        if (active==null) return;
+        Module m=active;
+        var controls=new ArrayList<Setting>();
+        for (Setting s:m.settings()) if (s instanceof Setting.Toggle || s instanceof Setting.Choice || s instanceof Setting.Slider)
+            controls.add(s);
+        if (m.id().equals("tracker.starfall"))
+            controls.removeIf(s->!List.of("Star nametags","Cast now","HUD","Dragonfall").contains(s.label()));
+        quick=controls.subList(0,Math.min(4,controls.size()));
+        trayW=Math.min(width-12,374);
+        trayH=34+((quick.size()+1)/2)*27;
+        trayX=(width-trayW)/2;
+        trayY=height-trayH-34+Math.round(Theme.DETAIL_OFFSET*(1-slideIn.glide(1,Theme.DETAIL_IN_MS)));
+        int x=trayX,y=trayY;
+        hits.add(new Hit(x,y,trayW,trayH,TRAY,null,null,null,null,""));
+        hits.add(new Hit(x+trayW-110,y,85,28,TRAY,()->browse(m),null,null,null,"Open the full page"));
+        hits.add(new Hit(x+trayW-25,y,25,28,TRAY,open::clear,null,null,null,"Close"));
+        if (m.togglable()) hits.add(new Hit(x+trayW-149,y,32,28,TRAY,m::toggle,null,null,null,"Toggle "+m.title()));
+        int w=(trayW-24)/2;
+        for (int i=0;i<quick.size();i++) {
+            Setting s=quick.get(i);
+            Runnable run=null,back=null;
+            int cx=x+8+i%2*(w+8), cy=y+29+i/2*27;
+            if (s instanceof Setting.Toggle t) run=()->t.set().accept(!t.get().getAsBoolean());
+            if (s instanceof Setting.Choice v) { run=()->ControlSheet.pick(v,cx,cy,w,25); back=()->v.next(-1); }
+            hits.add(new Hit(x+8+i%2*(w+8),y+29+i/2*27,w,25,TRAY,run,back,null,
+                    s instanceof Setting.Slider sl?sl:null,s.description()));
+        }
+    }
+    private void toggle(GuiGraphicsExtractor g,int x,int y,Object owner,boolean on) {
+        Anim state=switches.computeIfAbsent(owner,k->new Anim());
+        state.switchValue(on,false);
+        Draw.toggle(g,x,y,state);
+    }
+    private void drawTray(GuiGraphicsExtractor g,Hit hover) {
+        if (active==null) return;
+        Chrome c=new Chrome(g,font);
+        int x=trayX,y=trayY,right=x+trayW;
+        c.slab(x,y,trayW,trayH,c.b,c.line);
+        c.r(x+2,y+1,trayW-4,1,c.a);
+        c.t(x+12,y+11,Draw.fit(font,"§l"+active.title(),trayW-168),c.ink);
+        if (active.togglable()) toggle(g,right-144,y+10,active,active.isEnabled());
+        c.rt(right-33,y+11,"All settings  ›",c.hot);
+        c.rt(right-10,y+11,"×",c.quiet);
+        c.r(x+10,y+26,trayW-20,1,c.line);
+        int w=(trayW-24)/2;
+        for (int i=0;i<quick.size();i++) {
+            Setting s=quick.get(i);
+            int sx=x+8+i%2*(w+8),sy=y+29+i/2*27;
+            boolean focus=hover!=null && hover.x()==sx && hover.y()==sy;
+            if (focus) c.cut(sx,sy,w,25,c.pane);
+            int l=sx+PAD,r=sx+w-PAD;
+            if (s instanceof Setting.Toggle t) {
+                c.t(l,sy+8,Draw.fit(font,t.label(),r-l-27),c.ink);
+                toggle(g,r-20,sy+7,t,t.get().getAsBoolean());
+            } else if (s instanceof Setting.Choice v) {
+                String value=Draw.fit(font,v.get().get(),(r-l)/2);
+                c.t(l,sy+8,Draw.fit(font,s.label(),r-l-font.width(value)-12),c.ink);
+                c.rt(r,sy+8,value+" ›",c.hot);
+            } else if (s instanceof Setting.Slider v) {
+                double n=v.get().getAsDouble();
+                c.t(l,sy+3,Draw.fit(font,s.label(),r-l-46),c.ink);
+                c.rt(r,sy+3,java.math.BigDecimal.valueOf(n).stripTrailingZeros().toPlainString()+v.unit(),c.hot);
+                c.r(l,sy+17,r-l,2,c.line);
+                int thumb=(int)Math.round((r-l)*(n-v.min())/(v.max()-v.min()));
+                c.r(l,sy+17,thumb,2,c.a);
+                c.r(l+thumb-2,sy+15,4,6,c.ink);
             }
-            y += h;
         }
-        if (more) {
-            hits.add(new Hit(x, y, W, SROW, panel, () -> minecraft.setScreen(new SettingsScreen(this, "Endsight", m)),
-                    null, null, null, "Colours, text and the rest of this module's settings."));
-            y += SROW;
-        }
-        return y + 4;
     }
 
-    /** One place for row heights, so the hit boxes and the drawing can never drift apart. */
-    private static int rowHeight(Setting s) {
-        return s instanceof Setting.Slider ? SLIDER : SROW;
+    private int moduleRows(String panel, Module m, int x, int y) {
+        Runnable openIt=m.hasSettings()?()->expand(m):null;
+        Runnable left=m.togglable()?m::toggle:openIt;
+        // Only a registered feature can hold a key. A grouped page is switched here, not by the key loop.
+        Runnable middle=m.togglable() && !m.id().startsWith("page.")?()->binding=Keybinds.moduleId(m):null;
+        hits.add(new Hit(x,y,W,ROW,panel,left,openIt,middle,null,m.title()+"   ·   "+m.description()));
+        return y+ROW;
     }
 
-    /**
-     * A press on a header only arms a drag. It used to pin the column at once, so a plain
-     * click took it out of the flow and the columns after it closed up around it.
-     */
     private void press(String title) {
         pressed = title;
         pressX = lastX;
@@ -297,16 +361,21 @@ public final class DropdownScreen extends Screen {
 
     @Override
     public void extractRenderState(GuiGraphicsExtractor g, int mouseX, int mouseY, float partialTick) {
+        colours();
         super.extractRenderState(g, mouseX, mouseY, partialTick);
         lastX = mouseX;
         lastY = mouseY;
         layout();
         Hit hover = top(mouseX, mouseY);
+        g.enableScissor(0,TOP,width,Math.max(TOP+1,height-reserved()));
         for (Panel p : panels()) {
             g.nextStratum();   // columns rarely overlap; one stratum each keeps the cost linear
             drawPanel(g, p, hover);
         }
+        g.disableScissor();
         g.nextStratum();
+        drawTray(g,hover);
+        tools(g);
         // Typing anywhere searches. The box used to appear only once you typed, so nobody
         // knew search existed; now it is always there above the columns.
         int sx = (width - SEARCH_W) / 2;
@@ -317,147 +386,56 @@ public final class DropdownScreen extends Screen {
         } else {
             boolean blink = System.currentTimeMillis() / 500 % 2 == 0;
             Draw.text(g, font, Draw.fit(font, query, SEARCH_W - 28) + (blink ? "_" : ""), sx + 6, 11, WHITE);
-            Draw.textRight(g, font, "Esc", sx + SEARCH_W - 6, 11, ON_TEXT);
+            Draw.textRight(g, font, "Esc", sx + SEARCH_W - 6, 11, WHITE);
         }
         if (binding != null) {
-            String shown = "Press a key to bind. Esc clears it.";
+            String shown = "Esc cancels   ·   Delete clears";
             int w = font.width(shown) + 14;
-            Draw.rect(g, (width - w) / 2, height - 22, w, 14, HEADER);
-            Draw.textCentered(g, font, shown, width / 2, height - 19, WHITE);
-        } else if (hover != null && !hover.tip().isEmpty()) {
+            Draw.rect(g, (width - w) / 2, height - 43, w, 14, HEADER);
+            Draw.textCentered(g, font, shown, width / 2, height - 40, WHITE);
+        } else if (height-reserved()>170 && hover != null && !hover.tip().isEmpty()) {
             // A description only for the row under the cursor, small and out of the way.
-            Draw.textCentered(g, font, Draw.fit(font, hover.tip(), width - 40), width / 2, height - 14, DIM);
+            String hint = Draw.fit(font, hover.tip(), width - 40);
+            int w = font.width(hint)+12;
+            Draw.roundedRect(g,(width-w)/2,height-reserved()-17,w,17,3,BODY);
+            Draw.textCentered(g,font,hint,width/2,height-reserved()-12,TEXT);
         }
     }
 
     private void drawPanel(GuiGraphicsExtractor g, Panel p, Hit hover) {
-        int[] box = panelBox.get(p.title());
-        if (box == null) return;
-        int x = box[0], y = box[1], h = box[3];
-        boolean folded = collapsed.contains(p.title());
-        Draw.rect(g, x, y, W, HEAD, HEADER);
-        Draw.textCentered(g, font, p.title(), x + W / 2, y + 5, WHITE);
-        if (folded) {
-            Draw.rect(g, x, y + HEAD, W, STRIP, EDGE);
-            return;
+        int[] box=panelBox.get(p.title());
+        int x=box[0],y=box[1],h=box[3];
+        if (y+h<0 || y>height) return;
+        Chrome c=new Chrome(g,font);
+        boolean folded=collapsed.contains(p.title());
+        c.slab(x,y,W,h+3,c.b,c.line);
+        c.r(x+1,y+2,W-2,HEAD-3,c.pane);
+        c.t(x+8,y+7,p.title(),c.ink);
+        c.rt(x+W-9,y+7,folded?"+":"−",c.hot);
+        if (folded) return;
+        int ry=y+HEAD;
+        for (Module m:p.modules()) {
+            boolean hot=hover!=null && hover.y()==ry && hover.x()==x;
+            boolean selected=open.contains(m.id());
+            boolean enabled=m.togglable() && m.isEnabled();
+            if (selected || hot) c.r(x+2,ry,W-4,ROW-1,c.blend(c.b,c.a,selected?.22f:.10f));
+            if (selected) c.r(x+1,ry,2,ROW-1,c.a);
+            if (enabled) c.r(x+6,ry+7,4,4,c.yes);
+            String label=binding!=null && binding.equals(Keybinds.moduleId(m))?"Press a key":m.title();
+            c.t(x+13,ry+5,Draw.fit(font,label,W-29),selected?c.hot:enabled||hot?c.ink:c.quiet);
+            if (m.hasSettings()) c.rt(x+W-7,ry+5,selected?"‹":"›",selected?c.hot:c.quiet);
+            ry+=ROW;
         }
-        Draw.rect(g, x, y + HEAD, W, h - HEAD, BODY);
-        int ry = y + HEAD;
-        for (Module m : p.modules()) {
-            boolean on = m.id().equals("@menu.chatdrag") ? com.endsight.hud.ChatHudDrag.enabled()
-                    : m.togglable() && m.isEnabled();
-            boolean hot = hover != null && hover.y() == ry && hover.x() == x && hover.slider() == null;
-            if (on) Draw.rect(g, x, ry, W, ROW, hot ? ON_HOT : ON);
-            else if (hot) Draw.rect(g, x, ry, W, ROW, HOT);
-            int colour = !m.implemented() ? DIM : on ? ON_TEXT : TEXT;
-            String name = binding != null && binding.equals(Keybinds.moduleId(m)) ? "..." : m.title();
-            // Room is kept on both sides for the arrow, so the name stays truly centred.
-            Draw.textCentered(g, font, Draw.fit(font, name, W - 30), x + W / 2, ry + 3, colour);
-            if (m.hasSettings() && !m.id().startsWith("@menu.")) {
-                // Right-click opening the settings was invisible; the arrow says there is more.
-                MenuIcons.arrow(g, x + W - 14, ry + 1, open.contains(m.id()) ? MenuIcons.Arrow.DOWN : MenuIcons.Arrow.RIGHT,
-                        on ? ON_TEXT : DIM);
-            }
-            ry += ROW;
-            if (open.contains(m.id())) ry = drawSettings(g, m, x, ry, hover);
-        }
-        Draw.rect(g, x, y + h, W, STRIP, EDGE);
-    }
-
-    private int drawSettings(GuiGraphicsExtractor g, Module m, int x, int y, Hit hover) {
-        int start = y;
-        int left = x + PAD, right = x + W - PAD;
-        // Laid out first and painted after: the block's height is only known once its rows are.
-        List<Runnable> rows = new ArrayList<>();
-        boolean more = false;
-        for (Setting s : m.settings()) {
-            final int ry = y;
-            boolean hot = hover != null && hover.y() == ry && hover.x() == x;
-            if (s instanceof Setting.Section sec) {
-                rows.add(() -> {
-                    String t = Draw.fit(font, sec.label(), W - PAD * 2);
-                    Draw.text(g, font, t, left, ry + 4, DIM);
-                    int after = left + font.width(t) + 4;
-                    if (after < right) Draw.rect(g, after, ry + 8, right - after, 1, TRACK);
-                });
-            } else if (s instanceof Setting.Toggle t) {
-                // A tick box rather than a filled row: filled rows are how modules show on,
-                // and a block of them under a module read as more modules.
-                rows.add(() -> {
-                    boolean on = t.get().getAsBoolean();
-                    if (hot) Draw.rect(g, x + 3, ry, W - 6, SROW, HOT);
-                    Draw.text(g, font, Draw.fit(font, t.label(), W - PAD * 2 - 14), left, ry + 3, on ? WHITE : TEXT);
-                    Draw.rect(g, right - 8, ry + 3, 8, 8, on ? ON_HOT : DIM);
-                    if (!on) Draw.rect(g, right - 7, ry + 4, 6, 6, SUB);
-                });
-            } else if (s instanceof Setting.Slider sl) {
-                rows.add(() -> {
-                    boolean live = hot || sliding != null && sliding.slider() == sl;
-                    if (live) Draw.rect(g, x + 3, ry, W - 6, SLIDER, HOT);
-                    labelValue(g, sl.label(), sl.display(), left, right, ry + 3, TEXT, ON_TEXT);
-                    // Its own track and knob, so it can never be mistaken for a toggle that is on.
-                    int track = right - left, at = left + (int) Math.round(track * sl.fraction());
-                    Draw.rect(g, left, ry + 15, track, 2, TRACK);
-                    Draw.rect(g, left, ry + 15, at - left, 2, live ? ON_HOT : ON);
-                    Draw.rect(g, Math.min(right - 3, Math.max(left, at - 1)), ry + 13, 3, 6, WHITE);
-                });
-            } else if (s instanceof Setting.Choice c) {
-                rows.add(() -> {
-                    if (hot) Draw.rect(g, x + 3, ry, W - 6, SROW, HOT);
-                    labelValue(g, c.label(), c.get().get(), left, right, ry + 3, TEXT, ON_TEXT);
-                });
-            } else if (s instanceof Setting.Action a) {
-                rows.add(() -> {
-                    if (hot) Draw.rect(g, x + 3, ry, W - 6, SROW, HOT);
-                    Draw.text(g, font, Draw.fit(font, a.label(), W - PAD * 2), left, ry + 3, hot ? WHITE : TEXT);
-                });
-            } else if (s instanceof Setting.KeyAction k) {
-                rows.add(() -> {
-                    if (hot) Draw.rect(g, x + 3, ry, W - 6, SROW, HOT);
-                    String key = binding != null && binding.equals(k.id()) ? "..." : label(Keybinds.get(k.id()));
-                    labelValue(g, k.label(), key, left, right, ry + 3, TEXT, DIM);
-                });
-            } else {
-                more = true;
-                continue;
-            }
-            y += rowHeight(s);
-        }
-        if (more) {
-            final int ry = y;
-            boolean hot = hover != null && hover.y() == ry && hover.x() == x;
-            rows.add(() -> {
-                if (hot) Draw.rect(g, x + 3, ry, W - 6, SROW, HOT);
-                Draw.text(g, font, "All settings", left, ry + 3, hot ? WHITE : DIM);
-                MenuIcons.arrow(g, right - 10, ry + 1, MenuIcons.Arrow.RIGHT, hot ? WHITE : DIM);
-            });
-            y += SROW;
-        }
-        Draw.rect(g, x, start, W, y - start + 4, SUB);
-        // The open module's colour down the left edge ties its rows to it, so the module
-        // below does not look like one more setting.
-        Draw.rect(g, x, start, 2, y - start + 4, ON);
-        rows.forEach(Runnable::run);
-        return y + 4;
-    }
-
-    /** Label left, value right; the label gives way first, since the value is what changes. */
-    private void labelValue(GuiGraphicsExtractor g, String label, String value, int left, int right, int y,
-                            int labelColour, int valueColour) {
-        String v = Draw.fit(font, value, (right - left) / 2);
-        int room = right - left - font.width(v) - 6;
-        Draw.text(g, font, Draw.fit(font, label, room), left, y, labelColour);
-        Draw.textRight(g, font, v, right, y, valueColour);
-    }
-
-    private static String label(int key) {
-        return key == Keybinds.NONE ? "None" : Keybinds.label(key);
     }
 
     // ── input ─────────────────────────────────────────────────────────────────
 
     private Hit top(double mx, double my) {
-        for (int i = hits.size() - 1; i >= 0; i--) if (hits.get(i).at(mx, my)) return hits.get(i);
+        for (int i=hits.size()-1;i>=0;i--) {
+            Hit h=hits.get(i);
+            if (!TRAY.equals(h.panel()) && (my<TOP || my>=height-reserved())) continue;
+            if (h.at(mx,my)) return h;
+        }
         return null;
     }
 
@@ -468,16 +446,22 @@ public final class DropdownScreen extends Screen {
         layout();
         if (binding != null) {
             // A mouse button is a key like any other, so binding one is allowed.
-            Keybinds.set(binding, Keybinds.mouse(event.button()));
+            ControlSheet.bind(binding, Keybinds.mouse(event.button()));
             binding = null;
             return true;
         }
         Hit hit = top(event.x(), event.y());
         if (hit == null) return super.mouseClicked(event, doubleClick);
-        front(hit.panel());
+        if (!TRAY.equals(hit.panel())) front(hit.panel());
         if (hit.slider() != null && event.button() == 0) {
+            if (event.y() < hit.y()+11 || event.x()<hit.x()+PAD-2 || event.x()>hit.x()+hit.w()-PAD+2) return true;
             sliding = hit;
             slide(event.x());
+            return true;
+        }
+        if (event.button() == 0 && hit.right() != null && hit.h() == ROW
+                && hit.middle() != null && event.x() >= hit.x() + hit.w() - 18) {
+            hit.right().run();
             return true;
         }
         Runnable action = switch (event.button()) {
@@ -492,7 +476,7 @@ public final class DropdownScreen extends Screen {
 
     private void slide(double mx) {
         Setting.Slider s = sliding.slider();
-        double f = Math.max(0, Math.min(1, (mx - sliding.x() - PAD) / (double) (W - PAD * 2)));
+        double f = Math.max(0, Math.min(1, (mx - sliding.x() - PAD) / (double) (sliding.w() - PAD * 2)));
         s.set().accept(s.clamp(s.min() + f * (s.max() - s.min())));
     }
 
@@ -530,7 +514,7 @@ public final class DropdownScreen extends Screen {
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
         // The whole board scrolls, not a column: with tall open modules something can run
         // past the bottom, and scrolling the board keeps every column's top where it was.
-        int max = Math.max(0, contentBottom - (height - 30));
+        int max = Math.max(0, contentBottom - (height - reserved()));
         scroll = Math.max(0, Math.min(max, scroll - (int) (scrollY * 20)));
         return true;
     }
@@ -549,18 +533,24 @@ public final class DropdownScreen extends Screen {
     @Override
     public boolean keyPressed(KeyEvent event) {
         if (binding != null) {
-            if (event.key() == 256) Keybinds.clear(binding); else Keybinds.set(binding, event.key());
+            ControlSheet.bind(binding, event.key());
             binding = null;
             return true;
         }
         if (event.key() == 259 && !query.isEmpty()) {
-            query = query.substring(0, query.length() - 1);
+            query = query.substring(0, query.offsetByCodePoints(query.length(),-1));
             registry.invalidateSearch();
             return true;
         }
         if (event.key() == 256 && !query.isEmpty()) {
             query = "";
             registry.invalidateSearch();
+            return true;
+        }
+        if (event.key()==256 && !open.isEmpty()) { open.clear(); return true; }
+        if (event.key()==257) {
+            if (active!=null) browse(active);
+            else if (!panels().isEmpty()) browse(panels().getFirst().modules().getFirst());
             return true;
         }
         return super.keyPressed(event);

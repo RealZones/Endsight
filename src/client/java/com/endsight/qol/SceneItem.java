@@ -50,6 +50,10 @@ final class SceneItem {
         // Room for the model as it turns and tilts: a block's diagonal is about 1.5 of its side,
         // and a long item like the handle reaches past that. At 0.85 the handle was cut off.
         int half = Math.round(size * 1.2f);
+        // Nothing to draw, and a 0 by 0 render target crashes the game ("mipLevels must be at
+        // most 0"): Warden Core's shrieker starts at size 0 on its first frame and took the
+        // test client down.
+        if (half < 1) return;
         int x0 = Math.round(cx) - half, y0 = Math.round(cy) - half, x1 = Math.round(cx) + half, y1 = Math.round(cy) + half;
         // The item's display view draws models at half size, so twice the pixels per unit
         // makes the item the asked-for size across.

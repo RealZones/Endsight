@@ -200,7 +200,7 @@ public final class BossDrops {
     private static String minTier = "Rare and up";
     /** Which drops make the command list - everything is counted. */
 
-    /** The two quest families have their own controls and placement, while sharing the loot recorder. */
+    /** The two quest families have their own controls and placement, while sharing the loot tracker. */
     private static final class ProfitHud {
         final String id;
         final String boss;          // unused since the merge; always null
@@ -395,7 +395,7 @@ public final class BossDrops {
 
     public static Module module() {
         return new Module("dragon.bossdrops", "Boss Drops",
-                "Dragon, Warden and Protector loot; Slayer quests have their own profit tracker.", "Trackers",
+                "Dragon, Warden and Protector loot.", "Trackers",
                 () -> enabled, v -> enabled = v,
                 List.of(
                         new Setting.Section("Display"),
@@ -403,12 +403,12 @@ public final class BossDrops {
                                 () -> showHud, v -> showHud = v),
                         new Setting.Choice("Period", "Switch the counts shown on the HUD.",
                                 List.of("Session", "All Time"), () -> hudPeriod, v -> hudPeriod = v),
-                        new Setting.Choice("Dragon view", "Latest dragon or all dragons; click the HUD title to switch.",
+                        new Setting.Choice("Dragon view", "Latest or all. The HUD title switches it.",
                                 List.of("Latest", "All Dragons"), () -> dragonView, v -> dragonView = v),
-                        new Setting.Toggle("Compact list", "Show the first five ordered items; /drops keeps the full list.",
+                        new Setting.Toggle("Compact list", "Show the first five. /drops has them all.",
                                 () -> compactHud, v -> compactHud = v),
                         new Setting.Choice("Show from",
-                                "Lowest dragon drop tier printed by /drops.",
+                                "Lowest tier /drops lists.",
                                 Drops.TIERS, () -> minTier, v -> minTier = v),
                         new Setting.Section("Prices"),
                         new Setting.Toggle("Learn Slayer sale prices", "Price Slayer drops from your own sales.",
@@ -421,12 +421,12 @@ public final class BossDrops {
 
     private static Module profitModule(ProfitHud hud) {
         return new Module(hud.id, "Slayer Profit",
-                "Loot, spawn costs and profit per hour during your Slayer quest.", "Trackers",
+                "Loot, spawn costs and profit per hour.", "Trackers",
                 () -> hud.enabled, v -> hud.enabled = v,
                 List.of(
                         new Setting.Choice("Period", "Session or all-time counts.",
                                 List.of("Session", "All Time"), () -> hud.period, v -> hud.period = v),
-                        new Setting.Choice("Prices", "Market price for items you have not priced yourself.",
+                        new Setting.Choice("Prices", "For items you have not priced yourself.",
                         com.endsight.qol.NpcPrices.MARKET_MODES, () -> prices, v -> prices = v),
                         // Profit still counts every priced drop; only the list is cut.
                         new Setting.Toggle("Compact list", "Show the top five items.",
@@ -1304,7 +1304,7 @@ public final class BossDrops {
     }
 
     private static boolean profitHudMatches(String family, String questFamily, boolean questActive) {
-        // XP/name identification is shared with the recorder. Unknown and legacy
+        // XP/name identification is shared with the tracker. Unknown and legacy
         // Endermen never borrow another family's history just to fill a HUD.
         return questActive && family != null && family.equals(questFamily);
     }
@@ -1324,14 +1324,14 @@ public final class BossDrops {
     private static boolean periodHit(int[] bounds, float scale, double mouseX, double mouseY, int textWidth) {
         if (bounds == null) return false;
         // Reserve only the header's small period label, never the rows or inventory slots beneath.
-        return mouseX >= bounds[0] + bounds[2] - (textWidth + 4) * scale && mouseX < bounds[0] + bounds[2]
-                && mouseY >= bounds[1] && mouseY < bounds[1] + 12 * scale;
+        return mouseX >= bounds[0] + bounds[2] - (textWidth + TrackerHud.padding() + 2) * scale && mouseX < bounds[0] + bounds[2]
+                && mouseY >= bounds[1] && mouseY < bounds[1] + (TrackerHud.headerHeight() - 1) * scale;
     }
 
     private static boolean titleHit(int[] bounds, float scale, double mouseX, double mouseY, int textWidth) {
-        return bounds != null && mouseX >= bounds[0] + TrackerHud.PAD * scale
-                && mouseX < bounds[0] + (TrackerHud.PAD + textWidth) * scale
-                && mouseY >= bounds[1] && mouseY < bounds[1] + (TrackerHud.PAD + TrackerHud.HEADER_H) * scale;
+        return bounds != null && mouseX >= bounds[0] + TrackerHud.padding() * scale
+                && mouseX < bounds[0] + (TrackerHud.padding() + textWidth) * scale
+                && mouseY >= bounds[1] && mouseY < bounds[1] + (TrackerHud.padding() + TrackerHud.HEADER_H) * scale;
     }
 
     private static String itemColour(String item) {

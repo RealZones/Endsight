@@ -53,6 +53,52 @@ public final class HudLayout {
     private static final Map<String, Screen> BOUNDS_SCREEN = new LinkedHashMap<>();
     private static final List<String> MENU_REQUESTS = new ArrayList<>();
     private static boolean drawingOverMenu;
+    private static final List<String> pending = new ArrayList<>();
+    private static boolean collecting;
+    private static int mode = -1;
+
+    public static boolean requested(String id) { return pending.contains(id); }
+
+    public static void startFrame() {
+        pending.clear();
+        collecting = true;
+    }
+
+    private static boolean editing(Screen screen) {
+        return screen instanceof HudPlacementScreen || screen instanceof com.endsight.ui.EndsightScreen
+                || screen instanceof com.endsight.ui.DropdownScreen
+                || screen instanceof com.endsight.ui.SettingsScreen || screen instanceof com.endsight.ui.ProfileScreen
+                || screen instanceof com.endsight.storage.RecipeUsesScreen || screen instanceof com.endsight.ui.ControlSheet;
+    }
+
+    public static void finishFrame(GuiGraphicsExtractor g) {
+        collecting = false;
+        var mc = net.minecraft.client.Minecraft.getInstance();
+        if (editing(mc.screen) || !com.endsight.Servers.active() || mc.options.hideGui || mc.player == null) {
+            pending.clear();
+            BOUNDS.clear();
+            BOUNDS_SCREEN.clear();
+            return;
+        }
+        if (!(mc.screen instanceof AbstractContainerScreen<?>)) present(g, mc.font);
+    }
+
+    private static void present(GuiGraphicsExtractor g, Font font) {
+        var mc = net.minecraft.client.Minecraft.getInstance();
+        try {
+            HudFocus.begin(pending, mc);
+            // Remeasure immediately on a detail/merge transition, not twice on every world frame.
+            int next = HudFocus.layoutMode();
+            if (next != mode) { mode = next; SIZES.clear(); }
+            BOUNDS.keySet().removeIf(id -> !pending.contains(id));
+            BOUNDS_SCREEN.keySet().removeIf(id -> !pending.contains(id));
+            for (String id : pending) draw(id, g, font, false);
+        } finally {
+            pending.clear();
+            HudFocus.clear();
+        }
+    }
+
     /** When each element last drew for real, so Edit HUD can show only what is up right now. */
     private static final Map<String, Long> LIVE = new java.util.HashMap<>();
     /**
@@ -86,7 +132,9 @@ public final class HudLayout {
                     // Inventory contents and native tooltips have already been extracted.
                     // Keep the menu HUD on its own layer; slot/recipe guards still apply.
                     if (!requested.isEmpty()) g.nextStratum();
-                    for (String id : requested) draw(id, g, mc.font, false);
+                    pending.clear();
+                    pending.addAll(requested);
+                    present(g, mc.font);
                 } finally { drawingOverMenu = false; }
             });
             ScreenEvents.remove(screen).register(s -> MENU_REQUESTS.clear());
@@ -118,7 +166,7 @@ public final class HudLayout {
     }
 
     public static void setScale(String id, float s) {
-        s = Math.round(Math.max(MIN_SCALE, Math.min(MAX_SCALE, s)) * 10) / 10f;
+        s = Math.round(Math.max(MIN_SCALE, Math.min(MAX_SCALE, s)) * 20) / 20f;
         if (Math.abs(s - 1f) < 0.01f) SCALE.remove(id);
         else SCALE.put(id, s);
     }
@@ -149,6 +197,7 @@ public final class HudLayout {
         Element e = ELEMENTS.get(id);
         if (e == null) return;
         var mc = net.minecraft.client.Minecraft.getInstance();
+        if (!sample && editing(mc.screen)) return;
         if (!sample && !overMenus && mc.screen instanceof AbstractContainerScreen<?> && !drawingOverMenu) {
             // Render after inventory blur, but before recipe panes. Only HUDs
             // whose own module called draw this frame are eligible, preserving their
@@ -156,12 +205,27 @@ public final class HudLayout {
             if (!MENU_REQUESTS.contains(id)) MENU_REQUESTS.add(id);
             return;
         }
+        if (collecting && !drawingOverMenu && !sample && !overMenus) {
+            if (!pending.contains(id)) pending.add(id);
+            return;
+        }
         int sw = mc.getWindow().getGuiScaledWidth(), sh = mc.getWindow().getGuiScaledHeight();
         float s = scale(id);
-        int[] size = sample ? null : SIZES.get(id);
+        boolean focus = HudFocus.enabled && !sample && !overMenus;
+        int[] size = sample || !liveWithin(id, 300) ? null : SIZES.get(id);
         if (size == null || size[0] <= 0 || size[1] <= 0) size = e.renderer().draw(null, font, 0, 0, sample);
         int w = Math.round(size[0] * s), h = Math.round(size[1] * s);
+        if (w <= 0 || h <= 0) { BOUNDS.remove(id); BOUNDS_SCREEN.remove(id); return; }
         int x = x(id, w, sw), y = y(id, h, sh);
+        if (focus) {
+            int[] fit = HudFocus.position(id, x, y, w, h, sw, sh);
+            if (fit != null) { x = fit[0]; y = fit[1]; }
+            else if (!HudFocus.pins.contains(id) && !HudFocus.group(id).equals(HudFocus.current())
+                    && !id.startsWith("dungeon.") && !id.equals("slayer.voidgloom") && !id.equals("goop.timer")) {
+                BOUNDS.remove(id); BOUNDS_SCREEN.remove(id);
+                return;
+            }
+        }
         if (!sample && !overMenus && mc.screen instanceof AbstractContainerScreen<?> container
                 && (StorageOverview.active(container) || Recipes.overlayOccludes(x, y, w, h)
                 || (x < container.leftPos + container.imageWidth && x + w > container.leftPos
@@ -174,6 +238,7 @@ public final class HudLayout {
         int[] bounds = BOUNDS.get(id);
         if (bounds == null) BOUNDS.put(id, new int[]{x, y, w, h});
         else { bounds[0] = x; bounds[1] = y; bounds[2] = w; bounds[3] = h; }
+        if (focus) HudFocus.reserve(id, BOUNDS.get(id));
         BOUNDS_SCREEN.put(id, mc.screen);
         if (!sample) LIVE.put(id, System.currentTimeMillis());
         int[] drawn;
@@ -188,7 +253,12 @@ public final class HudLayout {
             drawn = e.renderer().draw(g, font, 0, 0, sample);
             pose.popMatrix();
         }
-        if (!sample && drawn != null) SIZES.put(id, drawn);
+        if (!sample && drawn != null) {
+            SIZES.put(id, drawn);
+            bounds = BOUNDS.get(id);
+            bounds[2] = Math.round(drawn[0]*s);
+            bounds[3] = Math.round(drawn[1]*s);
+        }
         Readout.mirror = false;
     }
 
@@ -225,6 +295,11 @@ public final class HudLayout {
     }
 
     // ── position ──────────────────────────────────────────────────────────────
+
+    static float[] defaults(String id) {
+        Element e = ELEMENTS.get(id);
+        return new float[]{e.defX(), e.defY()};
+    }
 
     private static float[] fractions(String id) {
         float[] f = POS.get(id);

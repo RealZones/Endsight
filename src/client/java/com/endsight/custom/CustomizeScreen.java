@@ -83,6 +83,8 @@ public final class CustomizeScreen extends Screen {
     private final Screen parent;
     final ItemStack item;
     final boolean hasItem;
+    private final Runnable restoreItem;
+    private String pendingDelete;
     private final String originalName;
     private final Integer originalDye;
     private final EquipmentSlot slot;
@@ -139,6 +141,7 @@ public final class CustomizeScreen extends Screen {
         this.parent = parent;
         this.item = item == null ? ItemStack.EMPTY : item;
         this.hasItem = !this.item.isEmpty();
+        this.restoreItem = hasItem ? Customize.checkpoint(this.item) : () -> {};
         this.originalName = hasItem ? this.item.getHoverName().getString() : "";
         DyedItemColor dyed = hasItem ? this.item.get(DataComponents.DYED_COLOR) : null;
         this.originalDye = dyed == null ? null : 0xFF000000 | dyed.rgb();
@@ -251,7 +254,7 @@ public final class CustomizeScreen extends Screen {
         }
         float fade = Anim.outCubic((System.nanoTime() - opened) / 1e6f / 200f);
         g.fill(0, 0, width, height, Draw.alpha(Theme.scrim(), .34f * fade));
-        Draw.roundedRect(g, px, py, pw, ph, Theme.RADIUS_LG, Theme.panel());
+        new com.endsight.ui.Chrome(g,font).slab(px,py,pw,ph,Theme.panel(),Theme.line());
 
         drawHeader(g, mx, my);
         g.nextStratum();
@@ -1190,7 +1193,10 @@ public final class CustomizeScreen extends Screen {
                 g.fakeItem(new ItemStack(s.to), sx + 40, y + 6);
                 String label = blockName(s.from) + " as " + blockName(s.to);
                 Draw.text(g, font, Draw.fit(font, label, sw - 100), sx + 62, y + 10, s.on ? Theme.text() : Theme.dim());
-                Draw.toggle(g, sx + sw - 36, y + 9, anim("swapOn" + i).to(s.on ? 1 : 0, Theme.EASE_FAST));
+                // By swap, not by row: deleting one moves the rest up, and each would read as a flip.
+                Anim state = anim("swapOn" + System.identityHashCode(s));
+                state.switchValue(s.on, false);
+                Draw.toggle(g, sx + sw - 36, y + 9, state);
                 g.nextStratum();
             }
         } finally {
@@ -1536,6 +1542,7 @@ public final class CustomizeScreen extends Screen {
 
     /** Writes the repaint (or removes it) and reloads textures so the game draws it. */
     private void savePaint() {
+        if (pendingDelete!=null) { Paint.delete(pendingDelete); pendingDelete=null; }
         boolean reload = reloadOnClose;
         reloadOnClose = false;
         if (paint != null && paint.dirty && hasItem) {
@@ -1701,7 +1708,7 @@ public final class CustomizeScreen extends Screen {
 
         // Head: a leather piece wearing the dye as you edit it, the name, and the actions.
         section(g, rx, ry, rw, DYE_HEAD_H, "");
-        ItemStack preview = new ItemStack(slot != null && dyeable() ? item.getItem() : Items.LEATHER_CHESTPLATE);
+        ItemStack preview = new ItemStack(slot != null && dyeable() ? Customize.asLeather(item).getItem() : Items.LEATHER_CHESTPLATE);
         preview.set(DataComponents.DYED_COLOR, new DyedItemColor(f.at(now, .57f) & 0xFFFFFF));
         Customize.bypass = true;
         try {
@@ -1835,6 +1842,12 @@ public final class CustomizeScreen extends Screen {
     }
 
     private void deleteDye(Dyes.Dye d) {
+        int uses = Customize.uses(d.id);
+        com.endsight.ui.ControlSheet.confirm("Delete dye", d.name + " will be removed from " + uses
+                + (uses == 1 ? " item." : " items."), "Delete", () -> removeDye(d));
+    }
+
+    private void removeDye(Dyes.Dye d) {
         int at = shownDyes().indexOf(d);
         String gone = d.name;
         Dyes.remove(d);
@@ -2047,8 +2060,14 @@ public final class CustomizeScreen extends Screen {
                 return true;
             }
             select(d);
-            // Picking a dye is wearing it: what the figure shows is what you have.
-            wear(d);
+            // The library changes the preview immediately. Wearing a full set is a separate decision.
+            if (minecraft.player != null) {
+                int pieces = 0;
+                for (EquipmentSlot slot : ARMOUR)
+                    if (Customize.dyeableAsStyled(minecraft.player.getItemBySlot(slot))) pieces++;
+                if (pieces > 0) com.endsight.ui.ControlSheet.confirm("Apply dye to worn armour",
+                        d.name + " will change " + pieces + (pieces == 1 ? " piece." : " pieces."), "Apply", () -> wear(d));
+            }
             return true;
         }
         if (dye == null) return false;
@@ -2465,7 +2484,10 @@ public final class CustomizeScreen extends Screen {
             Draw.roundedRect(g, matchX(), y, w, 20, 10, Draw.alpha(Theme.accent(), .14f + .14f * t));
             Draw.textCentered(g, font, MATCH, matchX() + w / 2, y + 6, Theme.accent());
         }
-        Draw.textCentered(g, font, "Only you can see these changes", px + pw / 2 + 40, y + 6, Theme.dim());
+        if (resets() && hasItem) {
+            int x=px+pw-EDGE-150;
+            new com.endsight.ui.Chrome(g,font).button(x,y+1,74,"Cancel item",over(x,y,74,20,mx,my));
+        } else if (pw>440) Draw.textCentered(g,font,"Only you can see these changes",px+pw/2,y+6,Theme.dim());
         int dw = 70, dx = px + pw - EDGE - dw;
         float d = anim("done").to(over(dx, y, dw, 20, mx, my) ? 1 : 0, Theme.EASE_FAST);
         Draw.roundedRect(g, dx, y, dw, 20, 10, Draw.lerp(Theme.accent(), Draw.lerp(Theme.accent(), 0xFFFFFFFF, .18f), d));
@@ -2517,7 +2539,7 @@ public final class CustomizeScreen extends Screen {
             if (resets() && over(px + EDGE, fy, font.width(RESET) + 20, 20, mx, my)) {
                 if (hasItem) {
                     Customize.Style st = Customize.style(item);
-                    if (st != null && st.paint != null) { Paint.delete(st.paint); reloadOnClose = true; }
+                    if (st != null && st.paint != null) { pendingDelete=st.paint; reloadOnClose=true; }
                     Customize.reset(item);
                     name.set("");
                     syncHex();
@@ -2526,6 +2548,14 @@ public final class CustomizeScreen extends Screen {
                 return true;
             }
             if (matches() && over(matchX(), fy, font.width(MATCH) + 20, 20, mx, my)) { matchSet(); return true; }
+            if (resets() && hasItem && over(px+pw-EDGE-150,fy,74,20,mx,my)) {
+                pendingDelete=null;
+                reloadOnClose=false;
+                if (paint!=null) paint.dirty=false;
+                restoreItem.run();
+                onClose();
+                return true;
+            }
             if (over(px + pw - EDGE - 70, fy, 70, 20, mx, my)) { onClose(); return true; }
         }
 

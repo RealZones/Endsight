@@ -57,7 +57,7 @@ public final class Summons {
     /** The Summons section of the Voidgloom Helper page; the helper's own switch turns it on. */
     static List<Setting> settings() {
         return List.of(new Setting.Section("Summons"),
-                new Setting.Slider("Summon opacity", "How solid your raised souls are drawn.",
+                new Setting.Slider("Summon opacity", "How solid your souls are.",
                         0, 100, 5, () -> opacity, v -> opacity = v, "%"),
                 new Setting.Toggle("Hide summon tags", "Hides their name tags too.",
                         () -> hideTags, v -> hideTags = v));

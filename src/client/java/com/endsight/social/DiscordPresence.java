@@ -32,14 +32,14 @@ public final class DiscordPresence {
 
     public static Module module() {
         return new Module("social.discord", "Discord Presence",
-                "Show Dragsim, your player name, area and purse on Discord.", "Social",
+                "Your name, area and purse on Discord.", "Social",
                 () -> enabled, v -> enabled = v,
                 List.of(
-                        new Setting.Toggle("Show IGN", "Share your Minecraft username on your Discord activity.",
+                        new Setting.Toggle("Show IGN", "Your Minecraft name on your activity.",
                                 () -> showIgn, v -> showIgn = v),
-                        new Setting.Toggle("Show area", "Share your current Dragsim area.",
+                        new Setting.Toggle("Show area", "Your Dragsim area on your activity.",
                                 () -> showArea, v -> showArea = v),
-                        new Setting.Toggle("Show purse", "Share your purse with people who can see your Discord activity.",
+                        new Setting.Toggle("Show purse", "Your purse on your activity.",
                                 () -> showPurse, v -> showPurse = v)));
     }
 

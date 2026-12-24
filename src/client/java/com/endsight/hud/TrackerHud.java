@@ -9,7 +9,7 @@ import java.util.List;
 
 /**
  * The one look every tracker shares: a title, its state on the right, then label and
- * value rows in Minecraft's shadowed text, with no card behind them.
+ * value rows in Minecraft's shadowed text. Focus adds a quiet backing and progress rule.
  *
  * Each colour has one job. The theme's accent names the readout, white is a reading,
  * grey is a label, green and red mean good and bad, and an item keeps its rarity colour
@@ -24,6 +24,9 @@ public final class TrackerHud {
     private static final String SPLIT = " §8· ";
     private static final int COLUMN_GAP = 8;
     private TrackerHud() { }
+
+    public static int padding() { return PAD + (HudFocus.focused() ? 5 : 0); }
+    public static int headerHeight() { return HEADER_H + padding() - PAD; }
 
     /**
      * The HUD's grey, for labels, units, prices and neutral states.
@@ -63,15 +66,33 @@ public final class TrackerHud {
             w = Math.max(w, PAD * 2 + font.width(row.label()) + 12 + value);
         }
         int h = PAD * 2 + HEADER_H + rows.size() * ROW_H;
+        if (HudFocus.focused()) {
+            int inset = 5;
+            w = Math.max(150, w + inset * 2);
+            h += inset * 2;
+            if (g == null) return new int[]{w,h};
+            HudFocus.frame(g, x, y, w, h);
+            // A rule inside the existing header leaves all tooltip and period hit boxes intact.
+            int bar = w - 2 * padding();
+            if (HudFocus.opacity > 0 || progress >= 0)
+                Draw.rect(g, x + padding(), y + 17, bar, 1, Draw.alpha(Theme.muted(), .24f));
+            if (progress >= 0)
+                Draw.rect(g, x + padding(), y + 17, Math.round(bar * Math.clamp(progress,0f,1f)), 1, Theme.accent());
+            x += inset;
+            y += inset;
+            w -= inset * 2;
+        }
         if (g == null) return new int[]{w, h};
 
         int right = x + w - PAD;
-        Draw.text(g, font, title, x + PAD, y + PAD, Theme.accent());
+        Draw.text(g, font, title, x + PAD, y + PAD, HudFocus.focused() ? Draw.lerp(Theme.accent(), Theme.text(), .23f) : Theme.accent());
         // Callers pass the menu's muted grey for a neutral state; on the HUD that is this grey.
         Draw.textRight(g, font, shownState, right, y + PAD, stateColour == Theme.muted() ? labelColour() : stateColour);
         int ry = y + PAD + HEADER_H;
         for (HudCard.Row row : rows) {
-            Draw.text(g, font, row.label(), x + PAD, ry, labelColour());
+            String label = row.label();
+            int ink = rarityInk(label);
+            Draw.text(g, font, ink == 0 ? label : label.substring(2), x + PAD, ry, ink == 0 ? labelColour() : ink);
             int split = row.value().indexOf(SPLIT);
             if (split < 0) {
                 Draw.textRight(g, font, row.value(), right, ry, row.colour());
@@ -81,7 +102,18 @@ public final class TrackerHud {
             }
             ry += ROW_H;
         }
-        return new int[]{w, h};
+        return new int[]{w + (HudFocus.focused() ? 10 : 0), h};
+    }
+
+    // The two darkest rarity codes lose their names against obsidian. Only lift the ink
+    // on the HUD. Prices, tooltips, sorting and the item's original rarity stay untouched.
+    static int rarityInk(String label) {
+        if (!HudFocus.focused() || label.length() < 3 || label.charAt(0) != '§') return 0;
+        return switch (label.charAt(1)) {
+            case '9' -> 0xFF9FAEFF;
+            case '5' -> 0xFFE490F7;
+            default -> 0;
+        };
     }
 
     /** The part after the split, without the vanilla grey callers put on it, so it takes the theme's. */

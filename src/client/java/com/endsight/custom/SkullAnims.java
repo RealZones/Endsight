@@ -261,7 +261,7 @@ public final class SkullAnims {
 
     /**
      * The variants shipped in endsight_skins/skin_variants.json (from the Skyblock wiki's
-     * image pages; tools/skyblock_skins/variants.py), for the skins no data repo has in
+     * image pages), for the skins no data repo has in
      * full: Chaos Terror, Elven Helix and the rest. Each replaces whatever the skull list had
      * for that skin, since a partial set from there (Harvester's 91 of 117) is the problem
      * being fixed. A frame is a Mojang texture hash, made into the head texture value here.

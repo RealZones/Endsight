@@ -13,7 +13,7 @@ public final class ProfileCollection {
     // The public catalog lists accessories nobody can get yet, and suggesting them makes every
     // profile look incomplete. Only Floors 1 and 2 are out (2026-11-26), so this is the Floor 3-5
     // chest drops and what is crafted from them, plus retired ones. Checked against the 232
-    // saved top profiles: nobody but a staff test account owns any of them. The wiki's own
+    // saved top profiles: no regular player owns any of them. The wiki's own
     // status lags (it still marks Floor 2 drops unreleased), so it is not read here.
     // Auto Recombobulator used to be listed but is out now; 59 of those players own one.
     private static final Set<String> UNRELEASED_ACCESSORIES=Set.of(
@@ -24,7 +24,7 @@ public final class ProfileCollection {
             "scarf_thesis","scarf_grimoire",                    // Scarf tiers past Floor 2's Studies
             "dragon_slayer_talisman");                          // retired
     private static final Set<String> UNRELEASED_PETS=Set.of("blaze","blue_whale");
-    // Players own Phoenixes (Secrets__, Legendary) but the public catalog does not list the
+    // Players own Phoenixes but the public catalog does not list the
     // pet or its head texture yet, so it is added here with a vanilla icon standing in.
     // A catalog entry of the same name wins once Dragsim publishes one. The catalog's
     // ability list does carry pet_immortal_phoenix, so its tooltip can show that.
@@ -52,7 +52,7 @@ public final class ProfileCollection {
         Map<String,String> targets=new TreeMap<>();
         for(var entry:definitions.entrySet()) if(entry.getValue().isJsonObject() && accessory(entry.getValue().getAsJsonObject())) {
             String id=entry.getKey(),family=family(id,entry.getValue().getAsJsonObject()),old=targets.get(family);
-            if(UNRELEASED_ACCESSORIES.contains(id)) continue;
+            if(UNRELEASED_ACCESSORIES.contains(id) || bool(entry.getValue().getAsJsonObject(),"not_offered")) continue;
             if(old==null || rank(text(entry.getValue().getAsJsonObject(),"tier","COMMON"))>rank(text(object(definitions,old),"tier","COMMON"))) targets.put(family,id);
         }
         List<ProfileData.Item> missing=new ArrayList<>();

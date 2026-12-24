@@ -197,17 +197,17 @@ public final class EquipmentHud {
     }
 
     public static Module armorModule() {
-        return new Module(ARMOR_ID, "Armor Display", "Your equipped helmet, chestplate, leggings and boots.", "Visual",
+        return new Module(ARMOR_ID, "Armor Display", "The armor you are wearing.", "Visual",
                 () -> armorEnabled, value -> armorEnabled = value, List.of(
-                new Setting.Slider("Background opacity", "Darkness behind the armor icons.",
+                new Setting.Slider("Background opacity", "Darkness behind the armor.",
                         0, 100, 5, () -> armorOpacity, value -> armorOpacity = value, "%"),
                 new Setting.Action("Position", "Move or resize the armor display.", "Move", HudPlacementScreen::open)));
     }
 
     public static Module petModule() {
-        return new Module(PET_ID, "Active Pet", "Your current pet and its held item, remembered where the sidebar hides them.", "Visual",
+        return new Module(PET_ID, "Active Pet", "Your current pet and the item it holds.", "Visual",
                 () -> petEnabled, value -> petEnabled = value, List.of(
-                new Setting.Slider("Background opacity", "Darkness behind the active pet.",
+                new Setting.Slider("Background opacity", "Darkness behind the pet.",
                         0, 100, 5, () -> petOpacity, value -> petOpacity = value, "%"),
                 new Setting.Action("Position", "Move or resize the pet display.", "Move", HudPlacementScreen::open)));
     }
@@ -612,6 +612,8 @@ public final class EquipmentHud {
             ItemStack stack = armorStack(mc, i, sample);
             if (stack.isEmpty()) continue;
             int sx = x + PAD + i * CELL, sy = y + PAD;
+            if (com.endsight.hud.HudFocus.focused() && armorOpacity > 0)
+                Draw.roundedRing(g, sx-1, sy-1, 18, 18, 2, Draw.alpha(Theme.accent(), .24f));
             g.item(stack, sx, sy);
             g.itemDecorations(font, stack, sx, sy);
         }
@@ -633,7 +635,7 @@ public final class EquipmentHud {
         if (g == null) return new int[]{w, h};
         backdrop(g, x, y, w, h, petOpacity);
         if (icon != null) g.item(icon, x + PAD, y + (h - 16) / 2);
-        Draw.text(g, font, "Active Pet", tx, y + PAD, 0xFFFFAA00);
+        Draw.text(g, font, "Active Pet", tx, y + PAD, Theme.accent());
         Draw.text(g, font, level, tx, y + PAD + 12, Draw.lerp(Theme.muted(), Theme.text(), .55f));
         Draw.text(g, font, pet.name(), tx + font.width(level), y + PAD + 12, pet.colour());
         if (held != null && icon == null) {

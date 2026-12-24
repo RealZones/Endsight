@@ -1,6 +1,7 @@
 package com.endsight.hooks;
 
 import com.endsight.slayers.Summons;
+import com.endsight.starfall.StarfallTags;
 import com.endsight.visual.NameGradient;
 import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.client.renderer.entity.state.EntityRenderState;
@@ -21,7 +22,7 @@ abstract class EntityRendererMixin {
     @Inject(method = "extractRenderState(Lnet/minecraft/world/entity/Entity;"
             + "Lnet/minecraft/client/renderer/entity/state/EntityRenderState;F)V", at = @At("TAIL"))
     private void endsight$hideSoulTag(Entity entity, EntityRenderState state, float partial, CallbackInfo ci) {
-        if (Summons.hideTag(entity)) state.nameTag = null;
+        if (Summons.hideTag(entity) || StarfallTags.replace(entity)) state.nameTag = null;
         else if (entity instanceof net.minecraft.world.entity.player.Player player)
             state.nameTag = NameGradient.nametag(state.nameTag, player);
     }

@@ -170,7 +170,7 @@ public final class DropAlertsVisualTest implements FabricClientGameTest {
             // Exercise the actual public browser/settings surface and text editor.
             context.runOnClient(mc -> {
                 mc.setScreen(new EndsightScreen("Endsight", EndsightClient.registry()));
-                set(EndsightScreen.class, "category", "General");
+                set(EndsightScreen.class, "category", "Alerts");
                 set(EndsightScreen.class, "expandedId", "dragon.loot");
                 set(EndsightScreen.class, "query", "Drop Alerts");
                 set(EndsightScreen.class, "scroll", 0);
@@ -217,23 +217,70 @@ public final class DropAlertsVisualTest implements FabricClientGameTest {
             context.runOnClient(mc -> { mc.setScreen(null); reset(); });
             // Each big-drop scene, recorded as a clip: the pop-up's clock steps 50 ms per game
             // tick, so frames are even however slow a screenshot is, and the item model (which
-            // runs on ticks) stays in step. tools/ turns the frames into video. The items are
+            // runs on ticks) stays in step. The items are
             // what Dragsim really sends: vanilla bases, glinting, with no pack texture.
             Object[][] scenes = {
                     {"LEGENDARY", "Necron's Handle", 0xFFAA00, Items.STICK, true, "necron"},
                     {"LEGENDARY", "Phoenix", 0xFFAA00, Items.FIRE_CHARGE, false, "phoenix"},
                     {"RNGESUS", "Golden Egg", 0xFFAA00, Items.DRAGON_EGG, true, "golden-egg"},
                     {"CRAZY RARE", "Void Core", 0xFF55FF, Items.HEART_OF_THE_SEA, true, "void-core"},
+                    {"LEGENDARY", "Warden Heart", 0xFFAA00, Items.SCULK_CATALYST, true, "warden-heart"},
+                    {"LEGENDARY", "Warden Core", 0xFFAA00, Items.ECHO_SHARD, true, "warden-core"},
+                    {"LEGENDARY", "Warden Heart", 0xFFAA00, Items.SCULK_CATALYST, true, "warden-meter"},
+                    {"LEGENDARY", "Warden Heart", 0xFFAA00, Items.SCULK_CATALYST, true, "warden-cache"},
+                    {"LEGENDARY", "Judgement Core", 0xFFAA00, Items.END_CRYSTAL, true, "judgement-core"},
+                    {"RNGESUS", "Frozen Core", 0xFFAA00, Items.HEART_OF_THE_SEA, true, "frozen-core"},
+                    {"RNGESUS", "Frozen Core", 0xFFAA00, Items.HEART_OF_THE_SEA, true, "frozen-geode"},
+                    {"RNGESUS", "Frozen Core", 0xFFAA00, Items.HEART_OF_THE_SEA, true, "frozen-aurora"},
                     {"LEGENDARY", "Summoning Eye", 0xFFAA00, Items.ENDER_EYE, false, "legendary"}};
             long[] fake = {0};
+            // run/drop-alerts-test/scenes.txt, when present, names the clips to record (one per
+            // line), so reworking one scene does not re-record all nine.
+            java.nio.file.Path only = java.nio.file.Path.of("scenes.txt");
+            java.util.Set<String> wanted = new java.util.HashSet<>();
+            try { if (java.nio.file.Files.exists(only)) wanted.addAll(java.nio.file.Files.readAllLines(only).stream().map(String::trim).filter(x -> !x.isEmpty()).toList()); }
+            catch (java.io.IOException e) { throw new AssertionError(e); }
             for (Object[] s : scenes) {
+                if (!wanted.isEmpty() && !wanted.contains((String) s[5])) continue;
                 context.runOnClient(mc -> {
                     mc.gui.getChat().clearMessages(false); mc.getToastManager().clear();
                     mc.gameRenderer.screenEffectRenderer.resetItemActivation();
                     fake[0] = 1_000_000; DropAlertVisuals.clock = () -> fake[0];
                     DropAlertVisuals.popup((String) s[0], (String) s[1], (int) s[2], DropAlertRules.rank((String) s[0]) == 4);
+                    // The test Warden Heart scenes play on the same item; the preview switches them on.
+                    if (s[5].equals("warden-meter")) DropAlertVisuals.revPreview(2);
+                    if (s[5].equals("frozen-core")) {
+                        // The real Wise Dragon armor, as the game would have it.
+                        @SuppressWarnings("unchecked")
+                        var icons = (java.util.Map<String, ItemStack>) field(com.endsight.storage.Recipes.class, "ICONS");
+                        for (String n : List.of("Wise Dragon Helmet", "Wise Dragon Chestplate", "Wise Dragon Leggings", "Wise Dragon Boots")) {
+                            ItemStack real = cached(n);
+                            if (real != null) icons.put(n, real);
+                        }
+                    }
+                    if (((String) s[5]).startsWith("frozen-") && !s[5].equals("frozen-core")) {
+                        DropAlertVisuals.frostAlt = s[5].equals("frozen-aurora") ? 1 : 0;
+                        DropAlertVisuals.frostDragonPreview();
+                    }
+                    if (s[5].equals("warden-cache")) {
+                        DropAlertVisuals.revPreview(3);
+                        // The real Crypt Cache and Revenant drops from his item cache, as the
+                        // game would have them; the test world has never seen any.
+                        @SuppressWarnings("unchecked")
+                        var icons = (java.util.Map<String, ItemStack>) field(com.endsight.storage.Recipes.class, "ICONS");
+                        for (String n : List.of("Crypt Cache", "Revenant Viscera", "Undead Catalyst", "Zombie Talisman", "Rose of Lies",
+                                "Beheaded Horror", "Revenant Catalyst", "Soulflow Pile", "Golden Ghoul Talisman", "Scythe Blade",
+                                "Flesh Fang", "Shard of the Shredded")) {
+                            ItemStack real = cached(n);
+                            if (real != null) icons.put(n, real);
+                        }
+                    }
                     DropAlertVisuals.flash((int) s[2], DropAlertRules.rank((String) s[0]) == 4);
                     ItemStack stack = cached((String) s[1]);
+                    // The item cache keeps recipe copies, which lack the model the server puts on
+                    // the dropped stack; with Dragsim's pack in resourcepacks/ this is how it looks.
+                    if (stack != null && s[1].equals("Frozen Core"))
+                        stack.set(DataComponents.ITEM_MODEL, Identifier.fromNamespaceAndPath("dragsim", "f1/frozen_core"));
                     if (stack == null) {
                         stack = named((net.minecraft.world.item.Item) s[3], (String) s[1]);
                         if ((boolean) s[4]) stack.set(DataComponents.ENCHANTMENT_GLINT_OVERRIDE, true);
@@ -242,10 +289,14 @@ public final class DropAlertsVisualTest implements FabricClientGameTest {
                     try { var m = LootAlerts.class.getDeclaredMethod("activate", ItemStack.class); m.setAccessible(true); m.invoke(null, stack); }
                     catch (ReflectiveOperationException e) { throw new AssertionError(e); }
                 });
-                for (int f = 0; f < 70; f++) {
+                var theme = DropScene.pick((String) s[1]);
+                int frames = (s[5].equals("golden-egg") ? EggScene.LENGTH : s[5].equals("warden-core") ? CoreScene.LENGTH : s[5].equals("frozen-core") ? FrostScene.LENGTH : s[5].equals("frozen-geode") ? GeodeScene.LENGTH : s[5].equals("frozen-aurora") ? AuroraScene.LENGTH
+                        : ((String) s[5]).startsWith("warden-") && !s[5].equals("warden-heart")
+                        ? RevScene.length() : theme == null ? 3_500 : DropScene.length(theme)) / 50;
+                for (int f = 0; f < frames; f++) {
                     context.waitTick();
                     context.runOnClient(mc -> fake[0] += 50);
-                    context.takeScreenshot("clip-" + s[5] + "-" + String.format("%02d", f));
+                    context.takeScreenshot("clip-" + s[5] + "-" + String.format("%03d", f));
                 }
             }
             context.runOnClient(mc -> DropAlertVisuals.clock = System::currentTimeMillis);
@@ -278,7 +329,10 @@ public final class DropAlertsVisualTest implements FabricClientGameTest {
                     try { var m = LootAlerts.class.getDeclaredMethod("activate", ItemStack.class); m.setAccessible(true);
                         m.invoke(null, named((net.minecraft.world.item.Item) s[3], (String) s[1])); }
                     catch (ReflectiveOperationException e) { throw new AssertionError(e); }
-                    at[0] += 1_800; // mid-scene: everything on screen at once
+                    // Measured at the busiest moment: mid-scene for the first scenes, just after
+                    // the hit for the later ones, where the burst and the afterglow overlap.
+                    var theme = DropScene.pick((String) s[1]);
+                    at[0] += theme == null ? 1_800 : Math.max(1_800, DropScene.hit(theme) + 300);
                     cost.append(", ").append(s[5]).append(' ').append(frameMs(mc));
                     DropAlertVisuals.clock = System::currentTimeMillis;
                     DropAlertVisuals.clear();

@@ -80,7 +80,7 @@ final class DungeonRooms {
 
     static boolean matches(byte packed, Kind kind) {
         // The low two bits are shading, not room type. The old RGB threshold also
-        // accepted ordinary brown/podzol: the recording showed "Trap" stuck on a
+        // accepted ordinary brown/podzol: a real run showed "Trap" stuck on a
         // long room after its undiscovered tiles joined up. Match the server's
         // actual palette entries, at every brightness, instead of "orange-ish".
         return switch (kind) {

@@ -56,7 +56,7 @@ public final class StorageOverview {
     private static long transitUntil;
 
     public static Setting opacitySetting() {
-        return new Setting.Slider("Overview opacity", "Darkness behind the all-page storage view; zero is clear.",
+        return new Setting.Slider("Overview opacity", "How dark it is behind.",
                 0, 100, 5, () -> backgroundOpacity, value -> backgroundOpacity = value, "%");
     }
 
@@ -71,6 +71,7 @@ public final class StorageOverview {
     static double opacity() { return backgroundOpacity; }
     static void showVanilla(AbstractContainerScreen<?> screen) {
         vanilla = true;
+        pendingClick = null;
         pendingPage = null;
         transitPage = -1;
         LiveStorageView.restore(screen);
@@ -317,13 +318,13 @@ public final class StorageOverview {
         if (mc.player == null || mc.gameMode == null || System.currentTimeMillis() > click.until) { pendingClick = null; return; }
         if (!(mc.screen instanceof AbstractContainerScreen<?> screen) || StoragePreview.currentPage(screen) != click.page) return;
         var menu = screen.getMenu();
-        if (click.slot >= menu.slots.size()) { pendingClick = null; return; }
+        if (click.slot < 0 || click.slot >= menu.slots.size()) { pendingClick = null; return; }
         ItemStack live = menu.slots.get(click.slot).getItem();
         // The window opens before its contents arrive, and an empty slot may only mean that yet.
         if (live.isEmpty()) return;
         pendingClick = null;
         // Saved pages can be out of date, and a click meant for one thing must not move another.
-        if (!ItemStack.isSameItem(live, click.expected) || !menu.getCarried().isEmpty()) return;
+        if (!ItemStack.matches(live, click.expected) || !menu.getCarried().isEmpty()) return;
         mc.gameMode.handleContainerInput(menu.containerId, click.slot, 0,
                 click.shift ? ContainerInput.QUICK_MOVE : ContainerInput.PICKUP, mc.player);
     }

@@ -11,6 +11,7 @@ public final class Anim {
 
     private float value;
     private boolean seeded;
+    private int motionEpoch = Starlight.motionEpoch();
     private long lastNs = System.nanoTime();
 
     /**
@@ -44,6 +45,7 @@ public final class Anim {
      * one frame a person is actually looking at.
      */
     public float to(float target, float speed) {
+        if (!Starlight.motion || motionEpoch != Starlight.motionEpoch()) { set(target); return target; }
         long now = System.nanoTime();
         if (!seeded) {
             seeded = true;
@@ -73,12 +75,14 @@ public final class Anim {
      * Do not mix with {@link #to} on one instance.
      */
     public float glide(float target, float ms) {
+        if (!Starlight.motion || motionEpoch != Starlight.motionEpoch()) { set(target); return target; }
         long now = System.nanoTime();
         if (!seeded) {
             seeded = true;
             value = from = goal = target;
             return value;
         }
+        if (target == goal && value == goal) return value;
         if (target != goal) {
             from = value;
             goal = target;
@@ -89,6 +93,30 @@ public final class Anim {
         return value;
     }
 
+    private static final long UNSEEN_NS = 250_000_000L;
+    private long seenNs, flippedAt;
+
+    /**
+     * Keyboard actions paint their new state now, even halfway through a pointer toggle.
+     *
+     * Also notes when the switch flipped, for its sparks. Only a flip that happens on screen
+     * counts: one changed on another page just shows its new state when it is next drawn,
+     * or scrolling back to it would set it off.
+     */
+    public float switchValue(boolean enabled, boolean immediate) {
+        float target = enabled ? 1f : 0f;
+        long now = System.nanoTime();
+        if (!seeded || now - seenNs > UNSEEN_NS) set(target);
+        else if (target != goal) flippedAt = System.currentTimeMillis();
+        seenNs = now;
+        if (immediate) set(target);
+        return immediate ? target : glide(target, Theme.SWITCH_MS);
+    }
+
+    /** How long ago {@link #switchValue} last saw a flip. */
+    long flipAge() { return System.currentTimeMillis() - flippedAt; }
+    boolean flippedOn() { return goal > .5f; }
+
     private float from, goal;
     private long startNs;
 
@@ -97,6 +125,7 @@ public final class Anim {
     }
 
     public void set(float v) {
+        motionEpoch = Starlight.motionEpoch();
         value = from = goal = v;
         seeded = true;
     }

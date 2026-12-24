@@ -14,7 +14,7 @@ import java.util.List;
  * them, and setting a key here is the same chip as anywhere else.
  */
 final class KeybindsView {
-    private static final int ROW_H = 30, GAP = 4, TAB_H = 18, TAB_W = 76, CAPTION = 18, MIN_W = 186, RADIUS = 6;
+    private static final int ROW_H = 30, GAP = 4, TAB_H = 18, TAB_W = 76, CAPTION = 18, MIN_W = 186, RADIUS = 4;
     /** Which list was open, kept when the menu closes: the two lists are the same page to a player. */
     private static boolean showAll;
 
@@ -47,7 +47,7 @@ final class KeybindsView {
         for (Setting.Bind bind : all) {
             boolean set = Keybinds.get(bind.id()) != Keybinds.NONE;
             if (set) bound++;
-            if (!find.isEmpty() ? !SettingsSearch.matches(find, bind.name() + " " + bind.where() + " " + bind.group())
+            if (!find.isEmpty() ? !SettingsSearch.matches(find, bind.name() + " " + bind.where() + " " + bind.group() + " " + Keybinds.label(Keybinds.get(bind.id())))
                     : !showAll && !set) continue;
             if (grouped && !bind.group().equals(group)) {
                 if (column != 0) { y += ROW_H + GAP; column = 0; }
@@ -78,9 +78,9 @@ final class KeybindsView {
 
     private void tab(GuiGraphicsExtractor g, Font font, String label, int x, int y, boolean selected, int mx, int my) {
         boolean hot = mx >= x && mx < x + TAB_W && my >= y && my < y + TAB_H;
-        Draw.roundedRect(g, x, y, TAB_W, TAB_H, RADIUS - 2,
-                selected ? Draw.alpha(Theme.accent(), .2f) : hot ? Theme.hover() : Theme.raised());
-        Draw.textCentered(g, font, label, x + TAB_W / 2, y + 5, selected ? Theme.accent() : Theme.muted());
+        Draw.roundedRect(g, x, y, TAB_W, TAB_H, 3,
+                selected ? Draw.lerp(Theme.base(), Theme.accent(), .22f) : hot ? Theme.hover() : Theme.surface());
+        Draw.textCentered(g, font, label, x + TAB_W / 2, y + 5, selected ? Theme.text() : Theme.muted());
     }
 
     void draw(GuiGraphicsExtractor g, Font font, Setting.Binds binds, int x, int y, int w, String binding,
@@ -90,7 +90,7 @@ final class KeybindsView {
         tab(g, font, "Bound " + bound, x, y, !showAll && !searching, mx, my);
         tab(g, font, "All " + builtFrom.size(), x + TAB_W + GAP, y, showAll && !searching, mx, my);
         if (cells.isEmpty()) {
-            Draw.roundedRect(g, x, y + TAB_H + 8, w, 46, RADIUS, Theme.raised());
+            Draw.roundedRect(g, x, y + TAB_H + 8, w, 46, RADIUS, Theme.surface());
             Draw.textCentered(g, font, searching ? "No matching keys" : "No keys bound yet", x + w / 2, y + TAB_H + 15, Theme.muted());
             Draw.textCentered(g, font, searching ? "Try another search" : "Open All to set one", x + w / 2, y + TAB_H + 29, Theme.dim());
             return;
@@ -107,7 +107,7 @@ final class KeybindsView {
             int cx = x + cell.x();
             Setting.Bind bind = cell.bind();
             boolean hot = mx >= cx && mx < cx + cell.w() && my >= cy && my < cy + ROW_H && my >= top && my < bottom;
-            Draw.roundedRect(g, cx, cy, cell.w(), ROW_H, RADIUS, hot ? Theme.hover() : Theme.raised());
+            Draw.roundedRect(g, cx, cy, cell.w(), ROW_H, RADIUS, hot ? Theme.raised() : Theme.surface());
             int chipX = cx + cell.w() - Keybinds.CHIP_W - 7, textW = chipX - cx - 13;
             if (bind.where().isEmpty()) Draw.text(g, font, Draw.fit(font, bind.name(), textW), cx + 8, cy + 11, Theme.text());
             else {
@@ -115,7 +115,7 @@ final class KeybindsView {
                 Draw.text(g, font, Draw.fit(font, bind.where(), textW), cx + 8, cy + 17, Theme.muted());
             }
             boolean listening = bind.id().equals(binding);
-            Keybinds.chip(g, font, bind.id(), chipX, cy + (ROW_H - Keybinds.CHIP_H) / 2, listening || hot ? 1f : 0f, listening, true);
+            Keybinds.chip(g, font, bind.id(), chipX, cy + (ROW_H - Keybinds.CHIP_H) / 2, listening || hot ? 1f : 0f, listening);
         }
     }
 

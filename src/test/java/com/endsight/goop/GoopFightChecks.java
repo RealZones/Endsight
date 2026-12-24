@@ -12,7 +12,7 @@ public final class GoopFightChecks {
     public static void main(String[] args) {
         GoopFight f = new GoopFight();
         String me = "ImFear";
-        // Times are the recording's, in ms from its start.
+        // Times are the run's, in ms from its start.
         f.line("_nephis squeezes the goop into the altar.", 58_200, me);
         equal(f.phase(), GoopFight.Phase.STIRRING);
         equal(f.remaining(58_200), 31_300L);

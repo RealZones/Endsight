@@ -49,7 +49,7 @@ public final class LividHighlight {
     public static Module module(){
         return new Module(ID,"Livid Highlight","Marks the correct Livid in its clone color.","Dungeons",()->enabled,v->{enabled=v;if(!v)reset();},List.of(
                 new Setting.Toggle("Tracer","A line from you to the correct clone.",()->tracer,v->tracer=v),
-                new Setting.Toggle("Through walls","Keep the selected clone visible behind the arena's scenery.",()->throughWalls,v->throughWalls=v),
+                new Setting.Toggle("Through walls","See the right Livid behind scenery.",()->throughWalls,v->throughWalls=v),
                 new Setting.Toggle("Target name","Show the selected clone's name on the HUD.",()->name,v->name=v)));
     }
     private static void reset(){target=null;selected=null;title="";ceiling=null;fightSeen=false;defeated=false;scan=0;nearby.clear();bodies.clear();identities.clear();conflicting.clear();}
@@ -69,8 +69,7 @@ public final class LividHighlight {
         HudLayout.register(ID,"Livid",.5f,.28f,(g,font,x,y,sample)->{
             String text=sample?"Crossed Livid":title;
             int color=sample?0xFFFF55FF:selected==null?0xFFFFFFFF:0xFF000000|selected.rgb;
-            if(g!=null)g.text(font,text,x,y,color,true);
-            return new int[]{font.width(text),text.isEmpty()?0:9};
+            return com.endsight.hud.HudFocus.cue(g, font, x, y, "", text, color);
         });
         HudElementRegistry.addLast(Identifier.fromNamespaceAndPath("endsight","livid"),(g,delta)->{
             var mc=Minecraft.getInstance();

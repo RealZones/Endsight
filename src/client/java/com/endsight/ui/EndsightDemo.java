@@ -106,7 +106,7 @@ public final class EndsightDemo {
         // Dungeons. Only the first module needs a slot here: it fixes where the category
         // sits, and the other solvers join it wherever they are registered.
         r.add(Module.placeholder("dungeon.map", "Dungeon Map",
-                "The server's room map and player markers, visible while exploring.", "Dungeons"));
+                "The room map and player markers.", "Dungeons"));
 
         // Social last: one optional extra, not something you open the menu for.
         r.add(Module.placeholder("social.discord", "Discord Presence",

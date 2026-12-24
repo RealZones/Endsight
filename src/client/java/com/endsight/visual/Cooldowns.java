@@ -3,6 +3,7 @@ package com.endsight.visual;
 import com.endsight.hud.HudLayout;
 import com.endsight.storage.Recipes;
 import com.endsight.ui.Draw;
+import com.endsight.ui.Theme;
 import com.endsight.ui.Module;
 import com.endsight.ui.Setting;
 import com.endsight.zealots.Zealots;
@@ -186,10 +187,10 @@ public final class Cooldowns {
                         new Setting.Toggle("Giant's Sword", "Track Giant's Slam.", () -> SWORD.on, v -> SWORD.on = v),
                         new Setting.Toggle("Tuba", "Track Howl.", () -> TUBA.on, v -> TUBA.on = v),
                         new Setting.Toggle("Katanas", "Track Vorpal and Atomsplit Soulcry.", () -> KATANA.on, v -> KATANA.on = v),
-                        new Setting.Toggle("Riftwalker", "Track the next double hit with all four pieces equipped.",
+                        new Setting.Toggle("Riftwalker", "Track the next double hit. Needs the full set.",
                                 () -> RIFTWALKER.on, v -> RIFTWALKER.on = v),
                         new Setting.Section("Appearance"),
-                        new Setting.Slider("Background opacity", "Dark backdrop behind ability cooldowns.",
+                        new Setting.Slider("Background opacity", "Darkness behind the timers.",
                                 0, 100, 1, () -> backgroundOpacity, v -> backgroundOpacity = v, "%")));
     }
 
@@ -442,12 +443,12 @@ public final class Cooldowns {
                     : t == TUBA ? Items.GOAT_HORN : Items.DIAMOND_SWORD);
             int top = y + row * 19;
             g.fakeItem(icon, x + 3, top + 1);
-            g.text(font, t.label, x + 23, top + 5, 0xFFE8E8E8, true);
+            g.text(font, t.label, x + 23, top + 5, Theme.text(), true);
             double seconds = sample ? t.fallback * 0.55 : Math.max(0, t.until - ticks) / 20.0;
             String value = seconds <= 0 ? "Ready" : seconds < 10
                     ? String.format(Locale.ROOT, "%.1fs", seconds) : Math.round(seconds) + "s";
             g.text(font, value, x + w - 5 - font.width(value), top + 5,
-                    seconds <= 0 ? 0xFF66E8A1 : 0xFFFFFFFF, true);
+                    seconds <= 0 ? Theme.pos() : Theme.accent(), true);
             row++;
         }
         return new int[]{w, h};
@@ -457,7 +458,7 @@ public final class Cooldowns {
         if (t.icon == null) t.icon = carried(t);
         ItemStack icon = t.icon;
         if (icon == null) icon = Recipes.icon(t.label);
-        if (icon == null) icon = new ItemStack(t == TUBA ? Items.GOAT_HORN : Items.DIAMOND_SWORD);
+        if (icon == null || sample && t == DRILL) icon = new ItemStack(t == DRILL ? Items.DIAMOND_PICKAXE : t == TUBA ? Items.GOAT_HORN : Items.DIAMOND_SWORD);
 
         // Skytils' "Pickaxe CD: Ready", for the drill: unchanged from the mining readout.
         double seconds = sample ? 0 : Math.max(0, t.until - ticks) / 20.0;
@@ -466,8 +467,8 @@ public final class Cooldowns {
         int tw = 18 + font.width(label) + font.width(value), th = 16;
         if (g == null) return new int[]{tw, th};
         if (icon != null) g.fakeItem(icon, x, y);
-        Draw.text(g, font, label, x + 18, y + 4, 0xFF55FFFF);
-        Draw.text(g, font, value, x + 18 + font.width(label), y + 4, seconds <= 0 ? 0xFF55FF55 : 0xFFFFFF55);
+        Draw.text(g, font, label, x + 18, y + 4, Theme.accent());
+        Draw.text(g, font, value, x + 18 + font.width(label), y + 4, seconds <= 0 ? Theme.pos() : com.endsight.ui.Starlight.GOLD);
         return new int[]{tw, th};
     }
 }

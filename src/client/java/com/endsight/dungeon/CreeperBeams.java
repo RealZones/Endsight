@@ -43,7 +43,7 @@ public final class CreeperBeams {
     private CreeperBeams() { }
 
     public static Module module() {
-        return new Module(ID, "Creeper Beams", "Links each pair of sea lanterns whose beam crosses the creeper.", "Dungeons",
+        return new Module(ID, "Creeper Beams", "Links the lantern pairs that hit the creeper.", "Dungeons",
                 () -> enabled, value -> { enabled = value; if (!value) reset(); }, List.of());
     }
 

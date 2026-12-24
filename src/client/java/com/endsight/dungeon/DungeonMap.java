@@ -3,6 +3,7 @@ package com.endsight.dungeon;
 import com.endsight.hud.HudLayout;
 import com.endsight.hud.HudPlacementScreen;
 import com.endsight.ui.Draw;
+import com.endsight.ui.Theme;
 import com.endsight.ui.Module;
 import com.endsight.ui.Setting;
 import net.minecraft.client.renderer.RenderPipelines;
@@ -61,7 +62,7 @@ public final class DungeonMap {
     private DungeonMap() {}
 
     public static Module module() {
-        return new Module(ID, "Dungeon Map", "The server's room map and player markers, visible while exploring.",
+        return new Module(ID, "Dungeon Map", "The room map and player markers.",
                 "Dungeons", () -> enabled, value -> { enabled = value; if (!value) clear(); }, List.of(
                 new Setting.Toggle("Marker names", "Include names supplied with map markers.",
                         () -> names, value -> names = value),
@@ -248,6 +249,11 @@ public final class DungeonMap {
     }
 
     private static void frame(GuiGraphicsExtractor g, int x, int y) {
+        if (com.endsight.hud.HudFocus.focused()) {
+            Draw.roundedRect(g,x,y,OUTER,OUTER,3,Draw.alpha(Theme.bg(),.86f));
+            Draw.roundedRing(g,x,y,OUTER,OUTER,3,Draw.alpha(Theme.muted(),.28f));
+            return;
+        }
         // Four strips and a separate fill, not one black rect under the fill: the fill is
         // see-through, so a solid rect beneath it would turn the whole map black.
         Draw.rect(g, x, y, OUTER, BORDER, 0xFF000000);
@@ -257,13 +263,32 @@ public final class DungeonMap {
         Draw.rect(g, x + BORDER, y + BORDER, OUTER - 2 * BORDER, OUTER - 2 * BORDER, 0xC00A0A0C);
     }
 
+    private static void room(GuiGraphicsExtractor g,int x,int y,int colour) {
+        Draw.rect(g,x,y,15,15,colour);
+        Draw.rect(g,x+2,y+2,11,11,Draw.lerp(colour, Theme.bg(),.4f));
+    }
+
     private static int[] drawAt(GuiGraphicsExtractor g, Font font, int x, int y, boolean sample) {
         boolean live = data != null && selected != null && world == Minecraft.getInstance().level;
         if (g == null) return sample || live ? new int[]{OUTER, OUTER} : new int[]{0, 0};
         if (sample && !live) {
             frame(g, x, y);
-            g.text(font, "Live map appears", x + INSET + 18, y + INSET + 54, 0xFFAAAAAA, true);
-            g.text(font, "inside a dungeon", x + INSET + 18, y + INSET + 66, 0xFFAAAAAA, true);
+            // A fixed example is confined to the layout editor and the HUD preview.
+            // Its rooms come from no world data and never stand in for a live map.
+            Draw.textCentered(g, font, "Map preview", x + OUTER/2, y + 9, Theme.muted());
+            int track = Draw.lerp(Theme.surface(),Theme.muted(),.45f);
+            int ox = x + 21, oy = y + 30;
+            Draw.rect(g, ox+6, oy+32, 80, 4, track);
+            Draw.rect(g, ox+32, oy+7, 4, 80, track);
+            Draw.rect(g, ox+58, oy+33, 4, 27, track);
+            Draw.rect(g, ox+32, oy+58, 30, 4, track);
+            for (int i=0; i<4; i++) {
+                room(g, ox + 26*i, oy+26, i == 0 ? Theme.pos() : i == 3 ? Theme.neg() : track);
+                if (i != 1) room(g, ox+26, oy+26*i, i == 0 ? Theme.obs() : track);
+            }
+            room(g, ox+52, oy+52, com.endsight.ui.Starlight.GOLD);
+            int cx = ox+33, cy = oy+33;
+            for(int i=0; i<4; i++) Draw.rect(g,cx-i,cy-3+2*i,1+2*i,2,Theme.accent());
             return new int[]{OUTER, OUTER};
         }
         // No map, nothing drawn. This used to say "Waiting for dungeon map", which is

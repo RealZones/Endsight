@@ -18,6 +18,12 @@ public final class MiningProfitChecks {
         equal(MiningSession.profitValue(Map.of("Amethyst", 79L), 0), 2_389L);
         equal(MiningSession.profitValue(Map.of("Amethyst", 6_399L), 0), 389_173L);
         equal(MiningSession.profitValue(Map.of("Amethyst", 3 * 6_400L), 1), 82_350_080L);
+        // Ironman keeps the pre-cut prices.
+        MiningSession.ironman = true;
+        equal(MiningSession.profitValue(Map.of("Amethyst", 6_400L), 0), 1_305_600L);
+        equal(MiningSession.profitValue(Map.of("Amethyst", 80L), 0), 8_160L);
+        equal(MiningSession.profitValue(Map.of("Amethyst", 1L), 0), 50L);
+        MiningSession.ironman = false;
         equal(MiningSession.profitValue(Map.of("Amethyst", 26 * 6_400L), 0), 20_367_360L);
         equal(MiningSession.profitValue(Map.of("Amethyst", 64 * 80L), 0), 313_344L);
         equal(MiningSession.profitValue(Map.of(), 2), 160_000_000L);

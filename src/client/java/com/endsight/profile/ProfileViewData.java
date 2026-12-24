@@ -88,7 +88,9 @@ public final class ProfileViewData {
             for(String group:List.of("Dragons","Slayer","Mining","End island","Other")) grouped.put(group,new JsonObject());
             for(var entry:source.entrySet()) {
                 String key=entry.getKey().toLowerCase(Locale.ROOT),group;
-                if(key.contains("dragon")) group="Dragons";
+                // Voidbound is a dragon slayer, so its meters would read as dragons.
+                if(key.contains("voidbound")) group="Slayer";
+                else if(key.contains("dragon")) group="Dragons";
                 else if(key.contains("revenant") || key.contains("voidgloom") || key.contains("ghoul") || key.contains("zombie")) group="Slayer";
                 else if(key.startsWith("mine_") || key.contains("amethyst")) group="Mining";
                 else if(key.contains("nest") || key.contains("zealot") || key.contains("enderman") || key.contains("voidling") || key.contains("protector")) group="End island";

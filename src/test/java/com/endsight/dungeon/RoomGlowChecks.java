@@ -5,7 +5,7 @@ import java.util.Set;
 /**
  * Room Glow's grid against a real run, and its room shapes against made-up seams.
  *
- * The doors are the seven that opened in the 2026-11-09 Floor I recording: each is a 3x4x3
+ * The doors are the seven that opened in the 2026-11-09 Floor I run: each is a 3x4x3
  * hole, centred on one gap column and one cell centre line. If the grid were off by even a
  * block, these would miss.
  */

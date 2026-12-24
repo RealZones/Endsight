@@ -27,9 +27,9 @@ public final class AutoClicker {
     public static Module module() {
         return new Module("qol.autoclicker", "Auto Clicker", "Hold left click to repeat attacks at a varying rate.", "General",
                 () -> enabled, value -> { enabled = value; attacks.reset(); uses.reset(); }, List.of(
-                new Setting.Slider("Min CPS", "Lower end of the click-rate range; capped at 9.5 CPS.", 1, ClickCadence.MAX_CPS, 0.5,
+                new Setting.Slider("Min CPS", "Slowest clicks per second.", 1, ClickCadence.MAX_CPS, 0.5,
                         () -> minCps, value -> minCps = Math.min(settingCps(value, minCps), maxCps), ""),
-                new Setting.Slider("Max CPS", "Upper end of the click-rate range; capped at 9.5 CPS.", 1, ClickCadence.MAX_CPS, 0.5,
+                new Setting.Slider("Max CPS", "Fastest clicks per second.", 1, ClickCadence.MAX_CPS, 0.5,
                         () -> maxCps, value -> maxCps = Math.max(settingCps(value, maxCps), minCps), ""),
                 new Setting.Toggle("Right click", "Repeat right click as well while it is held.",
                         () -> right, value -> { right = value; uses.reset(); })));

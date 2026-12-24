@@ -179,24 +179,24 @@ public final class PowderTracker {
     /** The fuel line's switch lives on the Mining Session page, beside the Drill CD's. */
     public static boolean showFuel = true;
     private static BlockPos lastCentre;
-    /** Perks already dumped this session; the Ender and Void trees are separate pages of the same menu. */
-    private static final java.util.Set<String> dumped = new java.util.HashSet<>();
+    /** Perks already logged this session; the Ender and Void trees are separate pages of the same menu. */
+    private static final java.util.Set<String> logged = new java.util.HashSet<>();
     private static int tickN;
 
     public static Module module() {
         return new Module(ID, "Powder Tracker",
-                "Tracks Ender/Void powder, powder rates, and HOTD upgrade reminders.", "Mining",
+                "Ender and Void powder, with HOTD reminders.", "Mining",
                 () -> enabled, v -> enabled = v,
                 List.of(
                         new Setting.Section("Readout"),
-                        new Setting.Toggle("Powder Rates", "Shows Ender/Void powder gain and powder per hour.",
+                        new Setting.Toggle("Powder Rates", "Powder gained and powder per hour.",
                                 () -> showPowder, v -> showPowder = v),
                         new Setting.Section("Alerts"),
-                        new Setting.Toggle("HOTD Reminders", "Alerts when you can afford a Heart of the Dragon upgrade.",
+                        new Setting.Toggle("HOTD Reminders", "Alerts when you can afford an upgrade.",
                                 () -> remind, v -> remind = v),
                         new Setting.Section("Session"),
                         new Setting.Action("Reset Session", "Clears powder, XP, and rate totals.", "Reset", PowderTracker::reset),
-                        new Setting.Action("Relearn Rates", "After changing mining gear, open HOTD, mine at least 64 blocks of one material, then reopen HOTD.",
+                        new Setting.Action("Relearn Rates", "New gear? Open HOTD, mine 64 of one block, then reopen it.",
                                 "Relearn", PowderTracker::relearnRates),
                         new Setting.Note("Status", PowderTracker::status)));
     }
@@ -385,7 +385,7 @@ public final class PowderTracker {
             if (s.isEmpty()) continue;
             String name = clean(s.getHoverName().getString());
             List<String> tip = tooltip(s);
-            boolean fresh = dumped.add(name);
+            boolean fresh = logged.add(name);
             if (fresh) for (String line : tip) log("R", slotNo, line);
             int level = -1, max = -1, current = -1;
             for (String line : tip) {
@@ -586,6 +586,22 @@ public final class PowderTracker {
         return shownRows;
     }
 
+    static void appendFocus(List<HudCard.Row> rows, boolean sample, boolean more, boolean powder, boolean drill) {
+        if (powder) {
+            boolean active = sample || System.currentTimeMillis() - lastActive < PAUSE_MS;
+            for (var row : hudRows(sample, active)) {
+                if (row.label().equals("HOTD")) rows.add(row);
+                else if (more || active && row.label().endsWith("/h") && !row.value().equals("—") && !row.value().equals("0"))
+                    rows.add(new HudCard.Row(row.label(), row.value().equals("—") ? "—" : "≈ " + row.value(), row.colour()));
+            }
+        }
+        if (drill && (sample || fuel >= 0 && fuelMax > 0)) {
+            int percent = sample ? 73 : (int) Math.round(100.0 * fuel / fuelMax);
+            if (more || percent <= 15)
+                rows.add(new HudCard.Row("Drill fuel", percent + "%", percent <= 15 ? Theme.neg() : Theme.text()));
+        }
+    }
+
     private static int readyCount(long ender, long voidPowder) {
         int count = 0;
         for (Upgrade upgrade : upgrades)
@@ -677,6 +693,16 @@ public final class PowderTracker {
         if (f < 0 || max <= 0) return new int[]{0, 0};
         int pct = (int) Math.round(100.0 * f / max);
         String label = "Fuel: ", value = fuelText(f, max);
+        if (com.endsight.hud.HudFocus.focused()) {
+            int tone = pct >= 50 ? Theme.accent() : pct >= 25 ? 0xFFFFCA5C : Theme.neg();
+            int[] box = com.endsight.hud.HudFocus.cue(g, font, x, y, "Fuel", value, tone);
+            if (g != null) {
+                int bar = box[0] - 14;
+                Draw.rect(g, x+7, y+15, bar, 1, Draw.alpha(Theme.text(), .18f));
+                Draw.rect(g, x+7, y+15, Math.round(bar * Math.min(pct,100) / 100f), 1, tone);
+            }
+            return box;
+        }
         int w = font.width(label) + font.width(value), h = 10;
         if (g == null) return new int[]{w, h};
         Draw.text(g, font, label, x, y, 0xFF55FFFF);

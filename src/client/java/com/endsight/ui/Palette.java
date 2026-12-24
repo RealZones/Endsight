@@ -26,8 +26,11 @@ public record Palette(String name,
     public static final Palette DESK = new Palette("Desk",
             0x0A0A0C, 0x9B8CF5, 0xECE9E4, 0x8E8D96, 0x5A5964, 0x46B06A, 0xD2635D, 0x4FC3C7, false);
 
+    public static final Palette ENDER = new Palette("Ender",
+            0x17212F, 0x62E5CA, 0xEDFAF8, 0x9CAEBF, 0x718697, 0x86E99F, 0xFF847C, 0xACB9FF, false);
+
     public static final List<Palette> ALL = List.of(
-            DESK,
+            ENDER, DESK,
             new Palette("Midnight Violet",
                     0x0C0A12, 0xA855F7, 0xECE8F0, 0x827C8C, 0x5C5866, 0x50D28C, 0xF05A6E, 0x64B4FF, false),
             new Palette("Steel Blue",
@@ -60,8 +63,10 @@ public record Palette(String name,
     }
 
     public int input()   { return step(1.06f); }   // fields read recessed
+    public int base()    { return step(1.12f); }   // the menu's own background
     public int hair()    { return step(1.18f); }   // row dividers
     public int surface() { return step(1.32f); }   // panels, sidebar
+    public int control() { return step(1.55f); }   // buttons and value chips
     public int line()    { return step(1.62f); }   // borders
     public int raised()  { return step(1.80f); }   // cards inside panels
     public int hover()   { return step(2.05f); }   // a card under the cursor

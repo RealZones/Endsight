@@ -64,10 +64,10 @@ public final class CacheTracker {
     private CacheTracker() { }
 
     public static Module module() {
-        return new Module(ID, "Cache Tracker", "Crypt Caches opened and every reward, in your usual drop order.",
+        return new Module(ID, "Cache Tracker", "Crypt Caches opened and what they gave.",
                 "The End", () -> enabled, value -> { enabled = value; if (!value) resetSource(); }, List.of(
                 new Setting.Choice("Period", "Show this session or saved totals.", List.of("Session", "All Time"), () -> period, value -> period = value),
-                new Setting.Choice("Prices", "Market price for items you have not priced yourself.",
+                new Setting.Choice("Prices", "For items you have not priced yourself.",
                         com.endsight.qol.NpcPrices.MARKET_MODES, () -> prices, v -> prices = v),
                 new Setting.Toggle("Compact list", "Show five drops; /drops cache lists every item.", () -> compact, value -> compact = value),
                 new Setting.Action("Drop prices", "Set what each reward is worth.", "Edit", com.endsight.dragons.DropPricesScreen::openCache),
@@ -101,9 +101,9 @@ public final class CacheTracker {
                 if (bounds == null) return true;
                 float scale = HudLayout.scale(ID);
                 int labelW = mc.font.width(period.equals("All Time") ? "[Total]" : "[Session]");
-                double right = bounds[0] + bounds[2] - TrackerHud.PAD * scale;
+                double right = bounds[0] + bounds[2] - TrackerHud.padding() * scale;
                 if (click.x() < right - (labelW + 2) * scale || click.x() >= right + 2 * scale
-                        || click.y() < bounds[1] || click.y() >= bounds[1] + TrackerHud.HEADER_H * scale) return true;
+                        || click.y() < bounds[1] || click.y() >= bounds[1] + TrackerHud.headerHeight() * scale) return true;
                 period = period.equals("All Time") ? "Session" : "All Time";
                 com.endsight.Config.save(com.endsight.EndsightClient.registry());
                 return false;

@@ -44,7 +44,8 @@ public final class DropPricesScreen extends Screen {
             new Tab("Slayer", BossDrops::slayerDropCounts, Set.of()),
             new Tab("Zealot", DropPricesScreen::zealot, Set.of()),
             new Tab("Goop", GoopTracker::dropCounts, Set.of(GoopTracker.COST_ITEM)),
-            new Tab("Cache", CacheTracker::dropCounts, Set.of(CacheTracker.COST_ITEM)));
+            new Tab("Cache", CacheTracker::dropCounts, Set.of(CacheTracker.COST_ITEM)),
+            new Tab("Starfall", com.endsight.starfall.StarfallTracker::dropCounts, Set.of()));
 
     private final Screen parent;
     private int tab;
@@ -73,6 +74,7 @@ public final class DropPricesScreen extends Screen {
     public static void openZealot() { open(1); }
     public static void openGoop() { open(2); }
     public static void openCache() { open(3); }
+    public static void openStarfall() { open(4); }
 
     private static Map<String, Integer> zealot() {
         Map<String, Integer> drops = new LinkedHashMap<>();
@@ -89,14 +91,16 @@ public final class DropPricesScreen extends Screen {
     private int listTop() { return py() + LIST_TOP; }
     private int visible() { return Math.max(1, (ph() - LIST_TOP - LIST_FOOT) / ROW); }
     private int chipX() { return listX() + listW() - CHIP_W - 4; }
-    private int tabX(int index) { return listX() + index * (TAB_W + GAP); }
-    private int searchX() { return px() + pw() - PAD - SEARCH_W; }
+    private int tabWidth() { return Math.min(TAB_W, (listW() - 62) / TABS.size() - GAP); }
+    private int tabX(int index) { return listX() + index * (tabWidth() + GAP); }
+    private int searchX() { return Math.max(tabX(TABS.size()), listX() + listW() - SEARCH_W); }
+    private int searchWidth() { return listX() + listW() - searchX(); }
 
     @Override
     protected void init() {
         // Reading it again is what the old Reload button did, without a button for it.
         NpcPrices.reloadCustom();
-        search = new EditBox(font, searchX() + 6, py() + 37, SEARCH_W - 12, 12, Component.literal("Search drops"));
+        search = new EditBox(font, searchX() + 6, py() + 37, searchWidth() - 12, 12, Component.literal("Search drops"));
         search.setBordered(false);
         search.setMaxLength(60);
         search.setHint(Component.literal("Search..."));
@@ -151,19 +155,18 @@ public final class DropPricesScreen extends Screen {
         build();
         int px = px(), py = py(), pw = pw(), ph = ph(), x = listX(), w = listW();
         g.fill(0, 0, width, height, Draw.alpha(Theme.scrim(), .30f));
-        Draw.roundedRect(g, px, py, pw, ph, Theme.RADIUS_LG, Theme.panel());
-        Draw.roundedRing(g, px - 1, py - 1, pw + 2, ph + 2, Theme.RADIUS_LG + 1, Theme.line());
+        new com.endsight.ui.Chrome(g,font).slab(px,py,pw,ph,Theme.panel(),Theme.line());
 
         Draw.text(g, font, "Drop prices", x, py + 14, Theme.text());
         Draw.textRight(g, font, "Back", px + pw - PAD, py + 14,
                 in(px + pw - PAD - 30, py + 8, 34, 20, mouseX, mouseY) ? Theme.accent() : Theme.muted());
         for (int i = 0; i < TABS.size(); i++) {
-            boolean selected = i == tab, hot = in(tabX(i), py + 33, TAB_W, TAB_H, mouseX, mouseY);
-            Draw.roundedRect(g, tabX(i), py + 33, TAB_W, TAB_H, 4,
+            boolean selected = i == tab, hot = in(tabX(i), py + 33, tabWidth(), TAB_H, mouseX, mouseY);
+            Draw.roundedRect(g, tabX(i), py + 33, tabWidth(), TAB_H, 4,
                     selected ? Draw.alpha(Theme.accent(), .2f) : hot ? Theme.hover() : Theme.raised());
-            Draw.textCentered(g, font, TABS.get(i).name(), tabX(i) + TAB_W / 2, py + 38, selected ? Theme.accent() : Theme.muted());
+            Draw.textCentered(g, font, Draw.fit(font, TABS.get(i).name(), tabWidth() - 2), tabX(i) + tabWidth() / 2, py + 38, selected ? Theme.accent() : Theme.muted());
         }
-        Draw.roundedOutline(g, searchX(), py + 33, SEARCH_W, TAB_H, 4, Theme.line(), Theme.input());
+        Draw.roundedOutline(g, searchX(), py + 33, searchWidth(), TAB_H, 4, Theme.line(), Theme.input());
 
         Draw.text(g, font, "Drop", x + 6, py + 60, Theme.dim());
         Draw.textRight(g, font, "Got", chipX() - 70, py + 60, Theme.dim());
@@ -275,10 +278,10 @@ public final class DropPricesScreen extends Screen {
     @Override
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
         int mx = (int) event.x(), my = (int) event.y(), px = px(), py = py();
-        if (event.button() == 0 && in(px + pw() - PAD - 30, py + 8, 34, 20, mx, my)) { minecraft.setScreen(parent); return true; }
+        if (event.button() == 0 && in(px + pw() - PAD - 30, py + 8, 34, 20, mx, my)) { if (commit()) minecraft.setScreen(parent); return true; }
         if (event.button() == 0) for (int i = 0; i < TABS.size(); i++)
-            if (in(tabX(i), py + 33, TAB_W, TAB_H, mx, my)) {
-                commit();
+            if (in(tabX(i), py + 33, tabWidth(), TAB_H, mx, my)) {
+                if (!commit()) return true;
                 tab = i; scroll = 0; status = "";
                 return true;
             }
@@ -286,8 +289,16 @@ public final class DropPricesScreen extends Screen {
         if (index >= 0) {
             Row row = rows.get(index);
             if (event.button() == 1) {
-                if (NpcPrices.customPrice(row.name()) != null && NpcPrices.clearCustom(row.name())) say("Cleared your price for " + label(row.name()), false);
-                if (row.name().equals(editing)) stopEditing();
+                Long own=NpcPrices.customPrice(row.name());
+                if (own==null) return true;
+                var fallback=NpcPrices.fallbackPrice(row.name());
+                String next=fallback==null?"Unpriced":brief(fallback.coins())+" each ("+source(fallback)+")";
+                String total=row.count()>0 ? "  ·  "+row.count()+" in report. "+brief(own*row.count())+" → "
+                        +(fallback==null?"unknown":brief(fallback.coins()*row.count())) : "";
+                com.endsight.ui.ControlSheet.confirm("Clear custom price",label(row.name())+"   "+brief(own)+" → "+next+total,"Clear",()->{
+                    if (NpcPrices.clearCustom(row.name())) say("Cleared your price for "+label(row.name()),false);
+                    if (row.name().equals(editing)) stopEditing();
+                });
                 return true;
             }
             if (event.button() == 0 && !row.name().equals(editing) && commit()) edit(row.name());
@@ -323,6 +334,9 @@ public final class DropPricesScreen extends Screen {
         }
         return super.keyPressed(event);
     }
+
+    @Override
+    public void onClose() { minecraft.setScreen(parent); }
 
     @Override
     public boolean isPauseScreen() { return false; }

@@ -1,0 +1,5 @@
+[Lvl 1] Ladon (Uncommon)	1	64*Earthborn Sinew	64*Bronze Horn	64*Earthborn Sinew	64*Bronze Horn	1*[Lvl 1] Ladon	64*Bronze Horn	64*Stardust	64*Earthborn Sinew	64*Stardust
+[Lvl 1] Ladon (Rare)	1	64*Nemean Pelt	64*Talos Ichor	64*Nemean Pelt	64*Talos Ichor	1*[Lvl 1] Ladon (Uncommon)	64*Talos Ichor	64*Stardust	64*Nemean Pelt	64*Stardust
+[Lvl 1] Ladon (Epic)	1	64*Scorpius Stinger	64*Ariadne's Thread	64*Scorpius Stinger	64*Ariadne's Thread	1*[Lvl 1] Ladon (Rare)	64*Ariadne's Thread	64*Stardust	64*Scorpius Stinger	64*Stardust
+[Lvl 1] Ladon (Legendary)	1	64*Chimeric Flame	4*Fallen Star	64*Chimeric Flame	64*Lernaean Scale	1*[Lvl 1] Ladon (Epic)	64*Lernaean Scale	64*Pythian Laurel	64*Stardust	64*Pythian Laurel
+[Lvl 1] Ladon (Mythic)	1	64*Heart of Draco		64*Heart of Draco	64*Storm Core	1*[Lvl 1] Ladon (Legendary)	64*Storm Core	1*Bough of the Hesperides		8*Fallen Star

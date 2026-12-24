@@ -58,6 +58,8 @@
 		"GlintSubmitMixin",
 		"GlintDrawMixin",
 		"ItemNameMixin",
+		"HeldNameMixin",
+		"TooltipWrapMixin",
 		"EquipmentCustomizeMixin",
 		"FlowSubmitMixin",
 		"FlowDrawMixin"

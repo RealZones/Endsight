@@ -28,18 +28,18 @@ public final class FeatureCatalog {
         c.single("slayer.boss", "Slayers", "Voidgloom Helper", "Shield hits, boss health and phase cues.");
         c.group("page.spawnMarkers", "Spawn markers", "Slayer spawn marker and Revenant tiles.", "Slayers", "slayer.spawnMarker", "slayer.revenantTiles");
         c.single("zealot.tracker", "The End");
-        c.single("tracker.goopFarm", "The End");
         c.single("dragon.bossdrops", "The End");
-        c.group("page.dragonTools", "Dragon tools", "Dragon timer, dragon-only hitboxes and placed-eye protection.", "The End", "dragon.timer", "dragon.hitboxes", "qol.eyeguard");
+        c.group("page.dragonTools", "Dragon tools", "Timer, hitboxes and placed-eye protection.", "The End", "dragon.timer", "dragon.hitboxes", "qol.eyeguard");
         c.group("page.bossIndicators", "Boss indicators", "Golem stage and Protector/Warden beacons.", "The End", "dragon.protector", "visual.beacon");
         c.single("visual.shinyNodes", "The End", "End nodes", "Highlights confirmed shiny End nodes.");
         c.single("tracker.caches", "The End");
-        c.group("page.goop", "Goop boss", "Countdowns to the Goop's next form, and your fights and loot.", "The End", "goop.timer", "tracker.goop");
+        c.single("tracker.starfall", "The End");
+        c.group("page.goop", "Goop", "Boss timer, loot and farming.", "The End", "goop.timer", "tracker.goop", "tracker.goopFarm");
         c.single("qol.math", "The End", "Golden Dragon math", "Answers the Golden Dragon's sum.");
         c.single("dungeon.map", "Dungeons");
         c.single("dungeon.keys", "Dungeons");
         c.single("dungeon.roomGlow", "Dungeons");
-        c.group("page.roomPuzzles", "Room puzzles", "Six independently controlled room solvers.", "Dungeons",
+        c.group("page.roomPuzzles", "Room puzzles", "Solvers for six puzzle rooms.", "Dungeons",
                 "dungeon.threeWeirdos", "dungeon.ticTacToe", "dungeon.quiz", "dungeon.icePath", "dungeon.iceFill",
                 "dungeon.creeperBeams");
         c.single("dungeon.bloodRoom", "Dungeons");
@@ -50,28 +50,29 @@ public final class FeatureCatalog {
         c.single("dungeon.terminals", "Dungeons");
         c.group("page.miningTracking", "Mining tracking", "Mining session, powder gains and rates.", "Mining", "mining.session", "mining.powder");
         c.single("storage.forge", "Mining");
-        c.group("page.previews", "Inventory previews", "Live PV editing, remembered storage pages, item search and inventory HUD.", "Inventory", "storage.preview", "hud.inventoryPreview");
+        c.group("page.previews", "Inventory previews", "Storage pages, item search, inventory HUD.", "Inventory", "storage.preview", "hud.inventoryPreview");
         c.single("storage.recipes", "Inventory");
         // Its own "Visual" category held this one entry; it is an item-look tool, so it sits
         // with Item appearance rather than as a column of one.
         c.single(com.endsight.custom.Customize.ID, "Inventory");
         c.group("page.itemAppearance", "Item appearance", "Rarity outlines and glass inventory backgrounds.", "Inventory", "visual.rarity", "visual.inventoryGlass");
         c.group("page.itemProtection", "Item protection", "Slot locking and armor-swap protection.", "Inventory", "qol.slotLock", "qol.armorguard");
-        c.single("qol.lootChat", "Chat");
-        c.single("qol.abilityspam", "Chat");
-        c.single("qol.copychat", "Chat");
-        c.group("page.playerHud", "Player HUD", "Armor, pet, server stats and ability cooldowns.", "General", "hud.armor", "hud.activePet", "hud.stats", "visual.cooldowns");
-        c.group("page.worldAppearance", "World appearance", "Lighting, fog and explosion clouds.", "General", "visual.fullbright", "visual.noFog", "visual.explosionParticles");
-        c.group("page.camera", "Camera", "Your third-person view, how it looks, and free look.", "General", "visual.camera", "visual.perspective");
-        c.single("qol.damage", "General");
-        c.single("qol.autoclicker", "General");
-        c.single("visual.etherwarp", "General");
-        c.single("visual.animations", "General");
-        c.single("visual.noItemReset", "General");
         // Drop Alerts has its own row. Folded into Notifications, it took searching to find,
         // and it is the one people open most often to change a price or a name rule.
-        c.single("dragon.loot", "General");
-        c.single("alerts", "General", "Notifications", "Gameplay alerts, each on its own switch.");
+        c.single("dragon.loot", "Alerts");
+        c.single("alerts", "Alerts", "Notifications", "Gameplay alerts, each on its own switch.");
+        c.single("qol.lootChat", "Alerts");
+        c.single("qol.abilityspam", "Alerts");
+        c.single("qol.copychat", "Alerts");
+        // General had grown to thirteen features, most of them about how the game looks.
+        c.group("page.camera", "Camera", "Your third-person view and free look.", "Visuals", "visual.camera", "visual.perspective");
+        c.group("page.worldAppearance", "World appearance", "Lighting, fog and explosion clouds.", "Visuals", "visual.fullbright", "visual.noFog", "visual.explosionParticles");
+        c.single("qol.damage", "Visuals");
+        c.single("visual.etherwarp", "Visuals");
+        c.single("visual.animations", "Visuals");
+        c.single("visual.noItemReset", "Visuals");
+        c.group("page.playerHud", "Player HUD", "Armor, pet, server stats and ability cooldowns.", "General", "hud.armor", "hud.activePet", "hud.stats", "visual.cooldowns");
+        c.single("qol.autoclicker", "General");
         c.group("page.commands", "Commands & menu", "Command keybinds and menu shortcuts.", "General", "qol.commands", "qol.hotdButton");
         c.single("social.discord", "General");
         c.covered.add("visual.tweaks"); // Its independent controls now have their activity-specific homes.
@@ -107,13 +108,18 @@ public final class FeatureCatalog {
         };
     }
 
+    private static boolean anyOn(List<Module> features) {
+        for (Module feature : features) if (feature.isEnabled()) return true;
+        return false;
+    }
+
     /** Under a heading only if there is anything for it to head. */
     private static void keys(List<Setting> settings, List<Module> modules) {
         List<Setting> keys = new ArrayList<>();
         for (Module module : modules)
             if (module.togglable() && Keybinds.worthAKey(Keybinds.moduleId(module)))
                 keys.add(new Setting.KeyAction(Keybinds.moduleId(module), module.title() + " key",
-                        "Assign a shortcut for " + module.title() + ".", "Toggle", module::toggle));
+                        "Turns it on or off.", "", module::toggle));
         if (keys.isEmpty()) return;
         settings.add(new Setting.Section("Keybinds"));
         settings.addAll(keys);
@@ -171,7 +177,12 @@ public final class FeatureCatalog {
                 keys(result, children);
                 return result;
             });
-            entries.add(Module.group(id, title, description, category, settings));
+            List<Module> features = children.stream().filter(Module::togglable).toList();
+            // Free Look is a view you hold for a moment, so the Camera switch never starts it.
+            List<Module> fresh = id.equals("page.camera") ? features.subList(0, 1) : features;
+            entries.add(features.isEmpty() ? Module.group(id, title, description, category, settings)
+                    : new Module(id, title, description, category, () -> anyOn(features),
+                            on -> registry.switchPage(id, features, fresh, on), settings));
             aliases.put(id, children.stream().map(m -> m.title() + " " + m.category()).collect(java.util.stream.Collectors.joining(" ")));
         }
 

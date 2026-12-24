@@ -260,6 +260,10 @@ public final class DragonTimer {
      * number, the bar tells you how close that is without reading it, and between runs
      * that is the only thing you actually want to know.
      */
+    public static boolean activeFight() {
+        return dragon != null || myEyes > 0 && eyes > 0;
+    }
+
     private static void draw(GuiGraphicsExtractor g) {
         if (!enabled || !showHud) return;
         Minecraft mc = Minecraft.getInstance();
@@ -323,6 +327,15 @@ public final class DragonTimer {
             hot = false;
         }
 
+        if (com.endsight.hud.HudFocus.focused() && (!details || sample || placers.isEmpty())) {
+            int[] box = com.endsight.hud.HudFocus.cue(g, font, x, y, label, value, hot ? com.endsight.ui.Starlight.GOLD : Theme.text());
+            if (g != null && progress >= 0 && box[0] > 14) {
+                int bar = box[0]-14;
+                Draw.rect(g,x+7,y+15,bar,1,Draw.alpha(Theme.text(),.18f));
+                Draw.rect(g,x+7,y+15,Math.round(bar*Math.clamp(progress,0f,1f)),1,Theme.accent());
+            }
+            return box;
+        }
         int w = Readout.width(font, label, value, false);
         int h = Readout.height(progress >= 0);
         if (g != null) {

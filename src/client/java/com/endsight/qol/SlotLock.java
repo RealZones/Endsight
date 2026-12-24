@@ -64,13 +64,13 @@ public final class SlotLock {
     }
 
     public static Module module() {
-        return new Module(ID, "Slot Lock", "Lock slots; link a main slot to your hotbar for Shift-click swaps.", "Quality of Life",
+        return new Module(ID, "Slot Lock", "Lock slots, or link them to your hotbar.", "Quality of Life",
                 () -> enabled, v -> {
                     enabled = v;
                     if (!v) clearGesture();
                 },
                 List.of(new Setting.KeyAction(KEY_ID, "Lock key",
-                        "Tap L over a slot to lock; hold L and move to a hotbar slot to link.",
+                        "Tap over a slot, or hold to link.",
                         "Open inv", SlotLock::openInventory)));
     }
 

@@ -61,7 +61,7 @@ public final class StorageSearch {
         return List.of(
                 new Setting.Section("Item search"),
                 new Setting.Toggle("Search box",
-                        "Search box in the Storage window that marks matching pages.",
+                        "Marks matching pages in the Storage window.",
                         () -> enabled, v -> {
                             enabled = v;
                             // The box is a real widget on a screen that is already open,
@@ -76,8 +76,7 @@ public final class StorageSearch {
                         "Mark matches in your own inventory too.",
                         () -> searchInventory, v -> searchInventory = v),
                 new Setting.Toggle("Mark unopened pages",
-                        "Ring pages that have never been opened, so an empty "
-                                + "result is not mistaken for a real answer.",
+                        "Ring pages the search cannot see into yet.",
                         () -> markUnsearched, v -> markUnsearched = v));
     }
 

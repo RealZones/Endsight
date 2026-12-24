@@ -26,10 +26,10 @@ public final class LootChat {
                 "How the server's loot rolls appear in chat.", "Chat", List.of(
                 new Setting.Section("Controls"),
                 new Setting.Choice("Chat view",
-                        "Every roll as sent, close calls only, or close calls folded to one line a kill.",
+                        "Every roll, close calls, or one line a kill.",
                         VIEWS, LootChat::view, LootChat::view),
                 new Setting.Slider("Close call under",
-                        "Used by Close calls and Compact; drops always show.",
+                        "How near counts as close.",
                         CUTOFF.min(), CUTOFF.max(), CUTOFF.step(), CUTOFF.get(), CUTOFF.set(), CUTOFF.unit()),
                 new Setting.Toggle("Both ends", BOTH_ENDS.description(), BOTH_ENDS.get(), BOTH_ENDS.set())));
     }

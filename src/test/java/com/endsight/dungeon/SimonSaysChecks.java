@@ -92,7 +92,7 @@ public final class SimonSaysChecks {
     }
 
     /**
-     * Dragsim's board in the 2026-11-09 18:12 recording, tick by tick: lamp on and off times
+     * Dragsim's board in the 2026-11-09 18:12 run, tick by tick: lamp on and off times
      * in ms from the first flash, and Fear's own presses (the only ones a client sees).
      * Lamps A, B, C are (122,93), (120,94), (121,92); here cells 5, 10 and 8.
      */

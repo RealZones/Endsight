@@ -98,16 +98,16 @@ public final class ForgeRecipes {
 
     public static Module module() {
         return new Module("storage.forge", "Forge Utils",
-                "Forge timers, ready slot outlines and recent Forge crafts.", "Mining",
+                "Timers, ready slots and recent crafts.", "Mining",
                 () -> enabled, v -> enabled = v,
                 List.of(
                         new Setting.Section("Readout"),
                         new Setting.Toggle("Forge timer",
-                                "Show active Forge slots and ready crafts on the HUD.",
+                                "Active and ready Forge slots on your HUD.",
                                 () -> timer, v -> timer = v),
                         new Setting.Section("Forge menu"),
                         new Setting.Toggle("Ready outline",
-                                "Outline completed Forge slots while the Forge menu is open.",
+                                "Outline finished slots in the Forge menu.",
                                 () -> readyOutline, v -> readyOutline = v),
                         new Setting.Toggle("Recent crafts",
                                 "Show your latest Forge crafts beside Forge menus.",
@@ -126,6 +126,14 @@ public final class ForgeRecipes {
 
     public static int recipeCount() {
         return RECIPES.size();
+    }
+
+    static java.util.Collection<ForgeRecipe> crafts() {
+        return RECIPES.values();
+    }
+
+    static ItemStack icon(String item) {
+        return ICONS.get(item);
     }
 
     public static int activeCount() {
@@ -159,6 +167,7 @@ public final class ForgeRecipes {
 
     public static void init() {
         load();
+        Recipes.refreshForge();
         loadActive();
         loadRecent();
         // Into the server's own tooltip, under its lore, so nothing is drawn over the
@@ -269,6 +278,7 @@ public final class ForgeRecipes {
         }
         if (changed) {
             recipeRevision++;
+            Recipes.refreshForge();
             save();
         }
         if (activeChanged) saveActive();
@@ -582,7 +592,10 @@ public final class ForgeRecipes {
         Container playerInv = mc.player.getInventory();
         long now = System.currentTimeMillis();
         if (slot.container == playerInv || !forgeSlot(slot.index)) return;
-        Active live = readActive(slot);
+        // What the tick last read, not a fresh read: reading a slot builds its whole tooltip,
+        // with every mod's lines in it, and this ran for each forge slot every frame.
+        Observed seen = observedScreen == screen ? observedSlots.get(slot.index) : null;
+        Active live = seen != null ? seen.active() : null;
         Active a = live != null ? live : ACTIVE.get(slot.index);
         if (a == null || (!a.claimable() && a.until() > now)) return;
         int x = slot.x;

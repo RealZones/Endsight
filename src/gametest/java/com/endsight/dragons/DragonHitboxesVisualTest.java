@@ -157,7 +157,7 @@ public final class DragonHitboxesVisualTest implements FabricClientGameTest {
             for (int i = 0; i < actual.size(); i++) {
                 var box = (CuboidGizmo) actual.get(i).gizmo();
                 require(box.aabb().equals(expected.get(i)), option + " differs from native box " + i);
-                require(!actual.get(i).isAlwaysOnTop() && !box.style().hasFill(), "unexpected x-ray or fill");
+                require(!actual.get(i).isAlwaysOnTop() && !box.style().hasFill(), "box must stay behind walls and unfilled");
                 require(box.style().strokeWidth() == 2, "unexpected line width");
                 int alpha = detailed && i == 0 ? 0x66000000 : 0xFF000000;
                 require(box.style().stroke() == ((Theme.accent() & 0xFFFFFF) | alpha), option + " did not follow theme colour");

@@ -43,10 +43,10 @@ public final class ThreeWeirdos {
     private ThreeWeirdos() { }
 
     public static Module module() {
-        return new Module(ID, "Three Weirdos", "Solve the room's three clues and mark the correct chest.", "Dungeons",
+        return new Module(ID, "Three Weirdos", "Works out the correct chest.", "Dungeons",
                 () -> enabled, value -> { enabled = value; if (!value) reset(); },
-                List.of(new Setting.Toggle("Say the answer", "Name the chest in chat once all three NPCs have spoken.", () -> announce, value -> announce = value),
-                        new Setting.Toggle("Highlight chest", "Only marks a nearby chest matched to the correct named NPC.", () -> highlight, value -> highlight = value)));
+                List.of(new Setting.Toggle("Say the answer", "Name the chest once all three have spoken.", () -> announce, value -> announce = value),
+                        new Setting.Toggle("Highlight chest", "Marks the correct chest.", () -> highlight, value -> highlight = value)));
     }
 
     public static void init() {

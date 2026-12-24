@@ -21,7 +21,7 @@ public final class InventoryGlass {
     public static Module module() {
         return new Module("visual.inventoryGlass", "Glass Inventory", "Glass inventory and chest backgrounds.", "Visual",
                 () -> enabled, value -> enabled = value,
-                List.of(new Setting.Slider("Opacity", "Darkness behind the slots; zero is clear.",
+                List.of(new Setting.Slider("Opacity", "Darkness behind the slots.",
                         0, .6, .05, () -> opacity, value -> opacity = value, "")));
     }
 

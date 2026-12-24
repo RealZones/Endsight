@@ -23,7 +23,7 @@ public final class NoItemReset {
 
     public static Module module() {
         return new Module("visual.noItemReset", "No Item Reset",
-                "Your held item stays put when its lore updates, like a drill while mining.", "Visual",
+                "Your held item stays put as its lore updates.", "Visual",
                 () -> on, v -> on = v, List.of());
     }
 

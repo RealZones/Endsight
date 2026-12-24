@@ -73,7 +73,7 @@ final class SimonSaysBoard {
      * What the board has flashed, and how far into it the presses have got.
      *
      * Dragsim's board replays the whole sequence every round: A; then A, B; then A, B, C
-     * (the 2026-11-09 recording). So what a round flashes is the sequence, whole. This
+     * (the 2026-11-09 run). So what a round flashes is the sequence, whole. This
      * once also allowed for a board that flashes only the new tile, and added a lone
      * flash onto what it knew. That broke on a restart: a teammate's wrong press is never
      * seen here - Dragsim sends no button change for anyone's press, only our own client

@@ -25,9 +25,9 @@ public final class DragonHitboxes {
 
     public static Module module() {
         return new Module("dragon.hitboxes", "Dragon Hitboxes",
-                "Simple or detailed dragon-only boxes, using the menu theme colour.", "The End",
+                "Boxes around dragons in your theme colour.", "The End",
                 () -> enabled, value -> enabled = value, List.of(
-                        new Setting.Choice("Mode", "One overall box, or the separate head, neck, body, wing and tail hitboxes.",
+                        new Setting.Choice("Mode", "One box, or one for each body part.",
                                 List.of(SIMPLE, DETAILED), () -> mode, value -> mode = value),
                         new Setting.Slider("Line width", "Thickness of the hitbox edges.",
                                 1, 4, .5, () -> width, value -> width = value, "px")));

@@ -44,15 +44,15 @@ public final class TerminalSolver {
     private TerminalSolver() { }
 
     public static Module module() {
-        return new Module("dungeon.terminals", "Terminal Solvers", "Compact menu hints, Simon Says and Arrow Align guidance.",
+        return new Module("dungeon.terminals", "Terminal Solvers", "Terminals, Simon Says and Arrow Align.",
                 "Dungeons", () -> enabled, v -> enabled = v, List.of(
-                new Setting.Choice("Layout", "Compact grid or highlights over the normal chest; every click is yours.",
+                new Setting.Choice("Layout", "A compact grid, or hints on the chest.",
                         List.of("Compact", "Normal chest"), () -> layout, v -> layout = v),
-                new Setting.Toggle("Block Wrong Clicks", "Reject non-solution and duplicate clicks while a terminal is open.",
+                new Setting.Toggle("Block Wrong Clicks", "Ignores wrong and repeated clicks.",
                         () -> blockWrongClicks, v -> blockWrongClicks = v),
                 new Setting.Toggle("Simon Says", "Highlight the next button on the in-world light board.",
                         SimonSays::enabled, SimonSays::setEnabled),
-                new Setting.Toggle("Arrow Align", "Clicks each arrow still needs; extra clicks are blocked.",
+                new Setting.Toggle("Arrow Align", "Clicks each arrow needs; blocks extras.",
                         ArrowAlign::enabled, ArrowAlign::setEnabled)));
     }
 
@@ -67,7 +67,7 @@ public final class TerminalSolver {
      * was the flicker on every click, and it emptied the board under the solver, which read
      * "Waiting for numbered panes" between every Click in Order click. Worse, letting go of
      * the mouse while carrying it dropped the pane into whatever slot was under the cursor:
-     * the 2026-10-23 22:35 recording has a purple pane put in slot 47, an Ancient Maxor's
+     * the 2026-10-23 22:35 run has a purple pane put in slot 47, an Ancient Maxor's
      * Chestplate lifted out of the inventory, and the server reshuffling the purple board
      * after the stray clicks. This sends the same packet with the menu as it stands, so the
      * server does the one click and its slot updates are the only change anyone sees. The

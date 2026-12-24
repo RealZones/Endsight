@@ -22,7 +22,8 @@ import java.util.List;
 /** Actual browser input and OS clipboard, in an isolated client configuration. */
 public final class CommandBindsVisualTest implements FabricClientGameTest {
     @Override public void runTest(ClientGameTestContext context) {
-        context.getInput().resizeWindow(960, 640);
+        // Wide enough for all three columns. At 960x640 the menu shows the list or the page, not both.
+        context.getInput().resizeWindow(1280, 800);
         try (var world = context.worldBuilder().create()) {
             context.runOnClient(mc -> {
                 mc.options.guiScale().set(2);
@@ -62,7 +63,7 @@ public final class CommandBindsVisualTest implements FabricClientGameTest {
                     key(screen, 259, 0);
                     require(command.command().equals("/warp hub"), "backspace broke a Unicode codepoint");
                     require(field(screen, "query").equals("new bind"), "command editing changed the browser search");
-                    invoke(screen, "layout");
+                    invoke(editor, "layout");
                     Object commandRow = rows(editor).stream().filter(candidate -> invoke(candidate, "setting") == command)
                             .findFirst().orElseThrow();
                     click(screen, commandRow, true);

@@ -56,7 +56,7 @@ public final class EyeGuard {
                 },
                 List.of(
                         new Setting.Slider("Guard time",
-                                "How long clicks are ignored after placing.",
+                                "How long clicks are ignored.",
                                 0.2, 3, 0.1, () -> guardSeconds, v -> guardSeconds = v, "s")));
     }
 

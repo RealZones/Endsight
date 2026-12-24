@@ -56,10 +56,10 @@ public final class AbilitySpam {
                                 "Stack: one line with a count. Hide: none.",
                                 List.of(STACK, HIDE), () -> mode, v -> mode = v),
                         new Setting.Toggle("Goop boss",
-                                "Hide dialogue and warnings; keep placer, results and loot.",
+                                "Hide its chat. Keeps placer, results and loot.",
                                 () -> goopBoss, v -> goopBoss = v),
                         new Setting.Toggle("Enderman slayer",
-                                "Hide shield, beam, glyph and split lines; keep spawn, kill and loot.",
+                                "Hide its chat. Keeps spawn, kill and loot.",
                                 () -> voidgloom, v -> voidgloom = v)));
     }
 

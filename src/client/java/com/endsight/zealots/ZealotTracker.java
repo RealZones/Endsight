@@ -133,7 +133,7 @@ public final class ZealotTracker {
     private static final double BOLT = 6.0;
     private static final long BOLT_MS = 1_500;
     /**
-     * A rose, measured from a recorded session of nine casts: the first kill lands
+     * A rose, measured from a session of nine casts: the first kill lands
      * 170-460ms after the click and within three blocks of the aim line, then the rose
      * bounces on, each next kill 110-240ms later and 3.4-5.1 blocks from the one
      * before, three kills in all. Every zealot that died later than that, or further
@@ -277,16 +277,16 @@ public final class ZealotTracker {
 
     public static Module module() {
         return new Module("zealot.tracker", "Zealot Tracker",
-                "Zealot kills and drops, with session profit and profit per hour.", "Trackers",
+                "Kills, drops and profit per hour.", "Trackers",
                 () -> enabled, v -> enabled = v,
                 List.of(
-                        new Setting.Choice("Prices", "Market price for items you have not priced yourself.",
+                        new Setting.Choice("Prices", "For items you have not priced yourself.",
                         com.endsight.qol.NpcPrices.MARKET_MODES, () -> prices, v -> prices = v),
                         new Setting.Action("Drop prices", "Your own price for an item; it beats the market.",
                                 "Edit", DropPricesScreen::openZealot),
-                        new Setting.Toggle("Learn drop sale prices", "Use your sale value when no custom price is set; shared with Slayer trackers.",
+                        new Setting.Toggle("Learn drop sale prices", "Price drops from your own sales.",
                                 NpcPrices::learning, NpcPrices::learning),
-                        new Setting.Toggle("Hide during Voidgloom", "Hide the Zealot HUD during an active Voidgloom quest; keep its session counts.",
+                        new Setting.Toggle("Hide during Voidgloom", "Off your screen during a Voidgloom quest.",
                                 () -> hideDuringVoidgloom, v -> hideDuringVoidgloom = v),
                         new Setting.Action("Reset session",
                                 "Zero the counts and the clock.",
@@ -877,7 +877,7 @@ public final class ZealotTracker {
     static boolean profitHovered(int[] bounds, float scale, double mx, double my) {
         if (bounds == null || scale <= 0) return false;
         int row = 2 + NpcPrices.ZEALOT_ITEMS.size();
-        double top = bounds[1] + scale * (TrackerHud.PAD + TrackerHud.HEADER_H + row * TrackerHud.ROW_H);
+        double top = bounds[1] + scale * (TrackerHud.padding() + TrackerHud.HEADER_H + row * TrackerHud.ROW_H);
         return mx >= bounds[0] && mx < bounds[0] + bounds[2]
                 && my >= top && my < Math.min(bounds[1] + bounds[3], top + scale * TrackerHud.ROW_H * 2);
     }

@@ -23,7 +23,56 @@ import java.util.Set;
 public final class TrackerRowsChecks {
     private static int checks;
 
+    private static void focus() {
+        var hunt = List.of("slayer.timer", "mining.session", "mining.powder", "tracker.starfall");
+        equal(HudFocus.choose(hunt,true,false), "Starfall");
+        equal(HudFocus.choose(hunt,false,false), "Mining");
+        equal(HudFocus.choose(hunt,true,true), "Slayer");
+        equal(HudFocus.choose(List.of("slayer.voidgloom","zealot.tracker"),false,false), "Slayer");
+        equal(HudFocus.choose(List.of(),false,false), "");
+        equal(HudFocus.choose(List.of("dungeon.session","dungeon.map"),false,false), "Dungeons");
+        yes(TrackerHud.rarityInk("§9Dragon Scale") != 0, "rare labels stay legible");
+        yes(TrackerHud.rarityInk("§5Summoning Eye") != 0, "epic labels stay legible");
+        equal(TrackerHud.rarityInk("§6Core"), 0);
+        equal(TrackerHud.rarityInk(""), 0);
+        HudFocus.enabled = false;
+        equal(TrackerHud.rarityInk("§9Dragon Scale"), 0);
+        HudFocus.enabled = true;
+        HudFocus.expanded = true;
+        yes(!HudFocus.visible("dragon.timer", "Starfall"), "details leave unrelated timers hidden");
+        yes(!HudFocus.visible("slayer.profit", "Starfall"), "details leave inactive profit hidden");
+        yes(HudFocus.visible("slayer.profit", "Slayer"), "details reveal active profit");
+        yes(HudFocus.visible("hud.stats", "Starfall"), "details keep essentials");
+        HudFocus.pins.add("dragon.timer");
+        yes(HudFocus.visible("dragon.timer", "Starfall"), "explicit pin stays visible");
+        HudFocus.pins.remove("dragon.timer");
+        HudFocus.expanded = false;
+        for (int[] viewport : new int[][]{{427,240},{640,360},{770,470},{960,540},{1280,720}}) {
+            int w = viewport[0], h = viewport[1];
+            for (int side : new int[]{136,177}) {
+                for (int rows : new int[]{21,90}) {
+                    HudFocus.clear();
+                    int[] map = new int[]{side==177 ? 87 : 10,side==177 ? 0 : 36,side,side};
+                    HudFocus.reserve("dungeon.map",map);
+                    int[] box = HudFocus.position("dungeon.session",10,122,136,rows,w,h);
+                    yes(box!=null && box[0]>=0 && box[0]+136<=w && box[1]>=0 && box[1]+rows<=h,"session fits");
+                    yes(box[0]+136+6<=map[0] || box[0]>=map[0]+side+6 || box[1]>=map[1]+side+6,"map gap");
+                    if (rows==21) equal(box[1],map[1]+side+6);
+                }
+            }
+        }
+        HudFocus.clear();
+        HudFocus.reserve("hud.stats",new int[]{10,10,128,54});
+        int[] free=HudFocus.position("tracker.starfall",10,10,150,40,640,360);
+        yes(free[1]>=70 || free[0]>=144,"collision avoided");
+        HudFocus.clear();
+        int[] home=HudFocus.position("tracker.starfall",10,10,150,40,640,360);
+        equal(home[0],10);
+        equal(home[1],10);
+    }
+
     public static void main(String[] args) throws Exception {
+        focus();
         // Headless runners have no Fabric config directory. This fixture exercises
         // the tracker, with an explicit empty rarity-list source instead of disk I/O.
         put(Drops.class, "rules", List.of());

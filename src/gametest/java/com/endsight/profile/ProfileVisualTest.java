@@ -92,6 +92,13 @@ public final class ProfileVisualTest implements FabricClientGameTest {
                 final int selected=i;
                 context.runOnClient(mc -> { if(((Enum<?>)field(mc.screen,"view")).ordinal()!=selected) throw new AssertionError("Native tab did not navigate"); });
                 context.takeScreenshot(new String[]{"","profile-items","profile-pets","profile-progression","profile-bestiary"}[i]);
+                if(i==3) {
+                    // Skills & slayer, scrolled to the three slayer cards.
+                    context.runOnClient(mc -> set(mc.screen,"progressionSection","skills")); context.waitTicks(3);
+                    context.getInput().setCursorPos(1200,750); context.getInput().scroll(-80); context.waitTicks(10);
+                    context.takeScreenshot("profile-slayer");
+                    context.runOnClient(mc -> set(mc.screen,"progressionSection","mining"));
+                }
             }
             context.getInput().setCursorPos(1200,750); context.getInput().scroll(-80); context.waitTicks(5);
             context.takeScreenshot("profile-rng-groups");

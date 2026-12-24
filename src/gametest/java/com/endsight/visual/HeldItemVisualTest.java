@@ -103,7 +103,7 @@ public final class HeldItemVisualTest implements FabricClientGameTest {
         mc.setScreen(new EndsightScreen("Endsight", EndsightClient.registry()));
         mc.setScreen(null);
         try {
-            for (var e : java.util.Map.<String, Object>of("category", "General", "expandedId", expanded, "query", "", "scroll", 0).entrySet()) {
+            for (var e : java.util.Map.<String, Object>of("category", "Visuals", "expandedId", expanded, "query", "", "scroll", 0).entrySet()) {
                 var f = EndsightScreen.class.getDeclaredField(e.getKey());
                 f.setAccessible(true);
                 f.set(null, e.getValue());

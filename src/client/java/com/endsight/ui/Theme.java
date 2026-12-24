@@ -19,9 +19,9 @@ public final class Theme {
     private Theme() {
     }
 
-    private static Palette current = Palette.DESK;
+    private static Palette current = Palette.ENDER;
 
-    private static int ground, input, hair, surface, line, raised, hover;
+    private static int ground, base, input, hair, surface, control, line, raised, hover;
 
     static {
         recompute();
@@ -39,10 +39,13 @@ public final class Theme {
         if (p == null || p == current) return;
         current = p;
         recompute();
+        Starlight.resetMotion();
     }
 
     private static void recompute() {
         ground  = current.ground();
+        base    = current.base();
+        control = current.control();
         input   = current.input();
         hair    = current.hair();
         surface = current.surface();
@@ -53,6 +56,8 @@ public final class Theme {
 
     // ── ground ────────────────────────────────────────────────────────────────
     public static int bg()      { return ground; }
+    public static int base()    { return base; }
+    public static int control() { return control; }
     public static int surface() { return surface; }
     public static int raised()  { return raised; }
     public static int hover()   { return hover; }
@@ -108,7 +113,12 @@ public final class Theme {
 
     public static boolean dropdown() { return "Dropdown".equals(menuStyle); }
 
-    /** The menu's ground, see-through by {@link #panelOpacity()}. */
+    /** The main menu's one background: a step above the ground, so fields can sit below it and rows above. */
+    public static int menu() {
+        return Draw.alpha(base, panelOpacity);
+    }
+
+    /** The ground behind the other windows, see-through by {@link #panelOpacity()}. */
     public static int panel() {
         return Draw.alpha(ground, panelOpacity);
     }
@@ -163,4 +173,12 @@ public final class Theme {
     public static final float EASE_SLOW = 9f;
     /** Milliseconds for things that travel (scroll, a body opening, a panel sliding): see Anim.glide. */
     public static final float GLIDE_MS = 220f;
+
+    // Separate from long panel travel so a wheel tick and a switch land together.
+    public static final float SWITCH_MS = 145f;
+    public static final float MENU_SCROLL_MS = 140f;
+    public static final float DETAIL_IN_MS = 160f;
+    public static final float DETAIL_OUT_MS = 100f;
+    public static final int DETAIL_OFFSET = 4;
+    public static final float GUIDE_FADE_MS = 110f;
 }

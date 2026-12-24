@@ -55,7 +55,7 @@ final class ShapeGeometryChecks {
 
     private static void compare(ShapeRenderState.Kind kind, Matrix3x2fc pose, int w, int h, int r, int corners) {
         ShapeRenderState shape = shape(kind, pose, -3, 5, w, h, r, corners, 0x8B14AB72);
-        Recorder before = new Recorder(), after = new Recorder();
+        VertexLog before = new VertexLog(), after = new VertexLog();
         reference(shape).forEach(rect -> rect.buildVertices(before));
         shape.buildVertices(after);
         check(before.vertices.equals(after.vertices), kind + " exact vertices, colours and winding: " + w + "/" + h + "/" + r + "/" + corners);
@@ -72,7 +72,7 @@ final class ShapeGeometryChecks {
     private static void curved(ShapeRenderState.Kind kind, int w, int h, int r, int corners) {
         int x = -3, y = 5;
         ShapeRenderState shape = shape(kind, IDENTITY, x, y, w, h, r, corners, 0x8B14AB72);
-        Recorder out = new Recorder();
+        VertexLog out = new VertexLog();
         shape.buildVertices(out);
         check(out.vertices.size() % 4 == 0 && !out.vertices.isEmpty(), kind + " quads: " + w + "/" + h + "/" + r + "/" + corners);
         float eps = 1e-3f;
@@ -165,8 +165,8 @@ final class ShapeGeometryChecks {
     private static int[] pixels(GuiRenderState state) {
         int[] pixels=new int[180*90];
         state.forEachElement(element -> {
-            Recorder recorder=new Recorder(); element.buildVertices(recorder);
-            List<Vertex> vertices=recorder.vertices;
+            VertexLog log=new VertexLog(); element.buildVertices(log);
+            List<Vertex> vertices=log.vertices;
             for(int i=0;i<vertices.size();i+=4) {
                 Vertex a=vertices.get(i), b=vertices.get(i+2); int c=a.colour(), alpha=c>>>24;
                 for(int y=(int)a.y();y<(int)b.y();y++) for(int x=(int)a.x();x<(int)b.x();x++) {
@@ -191,7 +191,7 @@ final class ShapeGeometryChecks {
         }
     }
 
-    private static final class Recorder implements VertexConsumer {
+    private static final class VertexLog implements VertexConsumer {
         final List<Vertex> vertices=new ArrayList<>();
         public VertexConsumer addVertex(float x,float y,float z) { vertices.add(new Vertex(x,y,z,0));return this; }
         public VertexConsumer setColor(int colour) { int n=vertices.size()-1; Vertex v=vertices.get(n);vertices.set(n,new Vertex(v.x(),v.y(),v.z(),colour));return this; }

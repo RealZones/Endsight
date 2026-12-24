@@ -5,6 +5,9 @@ import com.endsight.hud.Area;
 import com.endsight.hud.HudLayout;
 import com.endsight.hud.HudCard;
 import com.endsight.hud.TrackerHud;
+import com.endsight.hud.HudFocus;
+import com.endsight.ui.Draw;
+import com.endsight.starfall.StarfallTracker;
 import com.endsight.ui.Module;
 import com.endsight.ui.Setting;
 import com.endsight.ui.Theme;
@@ -61,6 +64,8 @@ public final class MiningSession {
     private static boolean profitEstimate = true;
     private static boolean breakdown = true;
     private static boolean compactList = true;
+    /** Ironman profiles still sell amethyst at the price from before the 40% cut. */
+    static boolean ironman;
     private static String hudPeriod = "Session";
     private static final MiningTotals lifetime = new MiningTotals();
     private static boolean lifetimeDirty;
@@ -89,16 +94,21 @@ public final class MiningSession {
 
     /** Shared by the mining and powder readouts; visibility never resets their totals. */
     public static boolean hudVisible() {
+        long now = System.currentTimeMillis();
+        return recentTool(now) && !StarfallTracker.hunting(now);
+    }
+
+    private static boolean recentTool(long now) {
         Minecraft mc = Minecraft.getInstance();
         return mc.player != null && mc.level != null && mc.level == hudLevel
-                && hudVisibleAt(System.currentTimeMillis(), lastToolHeld, Area.end());
+                && hudVisibleAt(now, lastToolHeld, Area.end());
     }
 
     private static boolean hudVisibleAt(long now, long heldAt, boolean miningArea) {
         return miningArea && heldAt > 0 && now >= heldAt && now - heldAt < GRACE_MS;
     }
 
-    private static void watchHud(Minecraft mc) {
+    private static void watchHud(Minecraft mc, Tool tool) {
         Area.Where area = Area.where();
         // A warp must not carry the old pocket's grace window into another activity.
         if (mc.level != hudLevel || area != hudArea) {
@@ -115,9 +125,9 @@ public final class MiningSession {
         }
         hudLevel = mc.level;
         hudArea = area;
-        if (mc.player == null || mc.level == null || !Area.end()) {
+        if (mc.player == null || mc.level == null || !Area.end() || tool == Tool.STARFALL) {
             lastToolHeld = 0;
-        } else if (miningTool(mc.player.getMainHandItem())) {
+        } else if (tool == Tool.MINING) {
             lastToolHeld = System.currentTimeMillis();
         }
     }
@@ -170,22 +180,24 @@ public final class MiningSession {
 
     public static Module module() {
         return new Module("mining.session", "Mining Session",
-                "Active mining time, material gain and rate; pauses when you stop mining.", "Mining",
+                "Time, materials and rate while you mine.", "Mining",
                 () -> enabled, v -> enabled = v,
                 List.of(
                         new Setting.Section("Readout"),
-                        new Setting.Choice("Period", "Session is resettable; Total is saved across restarts.",
+                        new Setting.Choice("Period", "This session, or your saved total.",
                                 List.of("Session", "Total"), () -> hudPeriod, v -> hudPeriod = v),
-                        new Setting.Toggle("Show while paused", "Keep paused totals visible while a mining tool is held or was just put away.",
+                        new Setting.Toggle("Show while paused", "Keep totals up while you hold a mining tool.",
                                 () -> showWhenPaused, v -> showWhenPaused = v),
                         new Setting.Choice("Material units",
-                                "Show mined material counts as raw blocks, enchanted items or refined crafts.",
+                                "Count as blocks, enchanted or refined.",
                                 List.of(RAW, ENCH, REF), () -> materialUnits, v -> materialUnits = v),
-                        new Setting.Toggle("Profit", "Estimated NPC value after compaction, plus collected Void Fragments.",
+                        new Setting.Toggle("Profit", "Estimated NPC value, plus Void Fragments.",
                                 () -> profitEstimate, v -> profitEstimate = v),
                         new Setting.Toggle("Breakdown", "Materials and mining drops, highest coin value first.",
                                 () -> breakdown, v -> breakdown = v),
-                        new Setting.Toggle("Top five items", "Keep the five most valuable rows; profit still includes every item.",
+                        new Setting.Toggle("Ironman", "Ironman profiles sell amethyst at the old price.",
+                                () -> ironman, v -> ironman = v),
+                        new Setting.Toggle("Top five items", "Profit still counts every item.",
                                 () -> compactList, v -> compactList = v),
 
                         new Setting.Section("Extra lines"),
@@ -193,11 +205,11 @@ public final class MiningSession {
                                 com.endsight.visual.Cooldowns::drillOn, com.endsight.visual.Cooldowns::setDrillOn),
                         new Setting.Toggle("Fuel", "Fuel line read off the drill in your hand.",
                                 () -> PowderTracker.showFuel, v -> PowderTracker.showFuel = v),
-                        new Setting.Toggle("Void Fragments", "Fragments found this session and the observed rate while mining amethyst.",
+                        new Setting.Toggle("Void Fragments", "Found this session, and how often.",
                                 () -> VoidFragments.show, v -> VoidFragments.show = v),
 
                         new Setting.Section("Alerts"),
-                        new Setting.Toggle("Drop alert", "Alert for a Void Fragment, a Void Core or an epic or better pet while you mine.",
+                        new Setting.Toggle("Drop alert", "Void Fragments, Void Cores and epic+ pets.",
                                 () -> petAlert, v -> petAlert = v),
                         new Setting.Toggle("Drill ready", "Big alert and a bell when the drill's ability is back.",
                                 com.endsight.visual.Cooldowns::readyAlertOn, com.endsight.visual.Cooldowns::setReadyAlert),
@@ -214,15 +226,15 @@ public final class MiningSession {
         net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents.CLIENT_STOPPING.register(mc -> saveLifetime());
         net.fabricmc.fabric.api.client.screen.v1.ScreenEvents.AFTER_INIT.register((mc, screen, w, h) -> {
             if (!HudLayout.interactiveScreen(screen)) return;
-            net.fabricmc.fabric.api.client.screen.v1.ScreenMouseEvents.allowMouseClick(screen).register((s, click) -> {
+            net.fabricmc.fabric.api.client.screen.v1.ScreenMouseEvents.allowMouseRelease(screen).register((s, click) -> {
                 if (click.button() != 0 || !readoutVisible()) return true;
                 int[] bounds = HudLayout.bounds(ID);
                 if (bounds == null) return true;
                 float scale = HudLayout.scale(ID);
                 int labelW = mc.font.width("[" + hudPeriod + "]");
-                double right = bounds[0] + bounds[2] - TrackerHud.PAD * scale;
+                double right = bounds[0] + bounds[2] - TrackerHud.padding() * scale;
                 if (click.x() < right - (labelW + 2) * scale || click.x() >= right + 2 * scale
-                        || click.y() < bounds[1] || click.y() >= bounds[1] + TrackerHud.HEADER_H * scale) return true;
+                        || click.y() < bounds[1] || click.y() >= bounds[1] + TrackerHud.headerHeight() * scale) return true;
                 hudPeriod = hudPeriod.equals("Session") ? "Total" : "Session";
                 com.endsight.Config.save(com.endsight.EndsightClient.registry());
                 return false;
@@ -289,20 +301,21 @@ public final class MiningSession {
 
     private static void tick(Minecraft mc) {
         // Powder has its own toggle, so its visibility must still update with this off.
-        watchHud(mc);
+        Tool tool = mc.player == null ? Tool.OTHER : tool(mc.player.getMainHandItem());
+        watchHud(mc, tool);
         if (!enabled || mc.player == null || mc.level == null) {
             lastTick = 0;
             mining = false;
             return;
         }
         long now = System.currentTimeMillis();
-        boolean active = miningNow(mc);
+        boolean active = tool == Tool.MINING && miningNow(mc);
         String target = active ? targetMaterial(mc) : null;
         if (active) {
             if (target != null) focus(target, now);
             lastActive = now;
         }
-        boolean counting = active || (lastActive != 0 && now - lastActive <= GRACE_MS);
+        boolean counting = active || (tool != Tool.STARFALL && lastActive != 0 && now - lastActive <= GRACE_MS);
         if (counting && lastTick != 0) {
             long dt = Math.min(now - lastTick, 1_000);
             activeMs += dt;
@@ -351,16 +364,20 @@ public final class MiningSession {
     private static boolean miningNow(Minecraft mc) {
         if (mc.screen != null || mc.hitResult == null || mc.hitResult.getType() != HitResult.Type.BLOCK) return false;
         if (!mc.options.keyAttack.isDown()) return false;
-        if (!miningTool(mc.player.getMainHandItem())) return false;
         BlockPos pos = ((BlockHitResult) mc.hitResult).getBlockPos();
         return !mc.level.getBlockState(pos).isAir();
     }
 
-    private static boolean miningTool(ItemStack s) {
-        if (s.isEmpty()) return false;
-        if (s.is(ItemTags.PICKAXES)) return true;
-        String name = Zealots.strip(s.getHoverName().getString()).toLowerCase(Locale.ROOT);
-        return miningToolName(name);
+    private enum Tool { OTHER, MINING, STARFALL }
+
+    private static Tool tool(ItemStack stack) {
+        if (stack.isEmpty()) return Tool.OTHER;
+        String name = Zealots.strip(stack.getHoverName().getString()).toLowerCase(Locale.ROOT);
+        // All three event picks can carry the vanilla pickaxe tag, even before the first cast.
+        if (name.contains("starbreaker pick") || name.contains("huntsman's starbreaker")
+                || name.contains("huntsman’s starbreaker") || name.contains("skybreaker of orion"))
+            return Tool.STARFALL;
+        return stack.is(ItemTags.PICKAXES) || miningToolName(name) ? Tool.MINING : Tool.OTHER;
     }
 
     private static boolean miningToolName(String name) {
@@ -577,6 +594,18 @@ public final class MiningSession {
     }
 
     private static int[] drawAt(GuiGraphicsExtractor g, Font font, int x, int y, boolean sample) {
+        if (HudFocus.focused()) {
+            List<HudCard.Row> rows = new ArrayList<>();
+            boolean more = HudFocus.details();
+            for (var row : hudRows(sample)) {
+                if (more || row.label().endsWith("/h") && !row.value().equals("—")) rows.add(row);
+            }
+            PowderTracker.appendFocus(rows, sample, more, sample || HudFocus.mergePowder(), sample || HudFocus.mergeFuel());
+            if (rows.isEmpty()) rows.add(new HudCard.Row("Time mined", time(activeMs)));
+            String material = sample ? "Amethyst" : currentMaterial;
+            String title = material == null || material.isBlank() ? "Mining" : Draw.fit(font, material, 96);
+            return TrackerHud.draw(g, font, x, y, title, "[" + hudPeriod + "]", Theme.accent(), rows, -1);
+        }
         return TrackerHud.draw(g, font, x, y, "Mining Profit", "[" + hudPeriod + "]", Theme.muted(), hudRows(sample), -1);
     }
 
@@ -646,7 +675,8 @@ public final class MiningSession {
     }
 
     public static boolean acceptsMiningDrop() {
-        return enabled && lastActive > 0 && System.currentTimeMillis() - lastActive <= 60_000 && hudVisible();
+        long now = System.currentTimeMillis();
+        return enabled && lastActive > 0 && now - lastActive <= 60_000 && recentTool(now);
     }
 
     static void recordFragments(long count) {
@@ -718,7 +748,12 @@ public final class MiningSession {
             // NPC sales confirmed on 2026-11-21 after the 40% reduction. Fine/Flawless have the same raw-unit
             // value, but unfinished Flawed and Rough sell for less. The tracker
             // stores raw-equivalent gains so compactor moves stay neutral.
+            // Ironman kept the pre-cut prices (confirmed 2026-11-30), so it
+            // reads the old table rather than scaling the new one: these are the server's numbers.
             long remainder = raw % AMETHYST_FINE;
+            if (ironman) return raw / AMETHYST_FINE * 1_305_600L
+                    + remainder / AMETHYST_FLAWED * 8_160L
+                    + Math.round(remainder % AMETHYST_FLAWED * 50.4);
             return raw / AMETHYST_FINE * 783_360L
                     + remainder / AMETHYST_FLAWED * 4_896L
                     + Math.round(remainder % AMETHYST_FLAWED * 30.24);

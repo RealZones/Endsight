@@ -9,8 +9,8 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 /**
- * A custom name where a name is shown: the tooltip's first line and the name over the
- * hotbar both come from getStyledHoverName. getHoverName is left alone on purpose - drop
+ * A custom name in the tooltip's first line, which comes from getStyledHoverName (the name
+ * over the hotbar does not; see HeldNameMixin). getHoverName is left alone on purpose - drop
  * alerts, rarity and prices match the server's real name through it.
  */
 @Mixin(ItemStack.class)

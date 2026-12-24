@@ -25,7 +25,7 @@ public final class TerminalLogic {
 
     private static final Pattern STARTS = Pattern.compile("^What starts with: '([A-Za-z0-9_])'\\?$", Pattern.CASE_INSENSITIVE);
     private static final Pattern COLORS = Pattern.compile("^Select all the ([A-Za-z ]+) items!$", Pattern.CASE_INSENSITIVE);
-    // Dragsim's fourth colour is lime, not Hypixel's green: the 2026-10-23 Floor VII recording
+    // Dragsim's fourth colour is lime, not Hypixel's green: the 2026-10-23 Floor VII run
     // had yellow/blue/orange, orange/blue/yellow, lime/orange/red, and with only "green" in the
     // cycle the lime pane read as unknown, so the terminal sat at "Waiting for all nine colors"
     // until it was closed. Both names mean the same step; the order is Hypixel's (left click
@@ -183,7 +183,7 @@ public final class TerminalLogic {
 
     private static Plan melody(Map<Integer, Cell> board) {
         // Dragsim marks the target column twice: a magenta pane in the top row and another in
-        // the bottom row (slots 4 and 40 in the 2026-10-23 Floor VII recording). This wanted
+        // the bottom row (slots 4 and 40 in the 2026-10-23 Floor VII run). This wanted
         // exactly one magenta pane, so it sat at "Waiting for unique markers" for the whole of
         // both Melody terminals in that run and never said when to click. A marker now counts
         // only outside the three tracks, and every marker must name the same column.
@@ -193,7 +193,7 @@ public final class TerminalLogic {
         // count every lime pane in the three tracks, so the moment the first track finished it
         // saw six movers and went to "Waiting for unique markers" for the rest of the terminal;
         // with wrong-click blocking on, every click after the first was then refused. Both
-        // Melody terminals in the 2026-10-23 22:35 recording stopped there.
+        // Melody terminals in the 2026-10-23 22:35 run stopped there.
         List<Cell> movers = new ArrayList<>();
         int live = 0;
         for (int row = 1; row <= 3; row++) {

@@ -26,6 +26,8 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.CustomData;
@@ -151,7 +153,7 @@ public final class Customize {
     public static Module module() {
         load();
         return new Module(ID, "Item Customizer",
-                "Restyle your items and blocks. Only you see it.", "Visual",
+                "Restyle an item: hold it and type /customize.", "Visual",
                 () -> enabled, v -> { enabled = v; save(); },
                 List.of());
     }
@@ -340,6 +342,36 @@ public final class Customize {
         return n;
     }
 
+    // Keep both lookups. Editing a shared style moves it to the concrete item key.
+    static Runnable checkpoint(ItemStack stack) {
+        Keyed k = keyed(stack);
+        if (k == null) return () -> {};
+        Style single = copyStyle(STYLES.get(k.key()));
+        Style shared = k.shared()==null ? null : copyStyle(STYLES.get(k.shared()));
+        return () -> {
+            reset(stack);
+            if (single!=null) STYLES.put(k.key(),single);
+            if (shared!=null) STYLES.put(k.shared(),shared);
+            changed();
+        };
+    }
+
+    private static Style copyStyle(Style from) {
+        if (from==null) return null;
+        Style s=new Style();
+        s.name=from.name;
+        s.dye=from.dye;
+        s.glint=from.glint;
+        s.glintColour=from.glintColour;
+        s.dyeId=from.dyeId;
+        s.glintId=from.glintId;
+        s.look=from.look;
+        s.trimPattern=from.trimPattern;
+        s.trimMaterial=from.trimMaterial;
+        s.paint=from.paint;
+        return s;
+    }
+
     public static void reset(ItemStack stack) {
         Keyed k = keyed(stack);
         if (k != null) {
@@ -414,6 +446,9 @@ public final class Customize {
         ItemStack copy = stack.copy();
         // The look goes on first, so a dye goes over it: a Skyblock leather piece in your colour.
         if (s.look != null) copy = Looks.apply(copy, s.look);
+        // A dye on armour that takes none (Sorrow is chainmail) means "make it leather": the
+        // Leather target used to stay greyed out on it unless a leather look was picked first.
+        if (s.dyed() && !dyeable(copy)) copy = asLeather(copy);
         if (s.trimmed()) trim(copy, s);
         // The repaint, once a reload has put it in the atlas; until then the item keeps its own look.
         if (s.paint != null && !Paint.unpainted && paintLoaded(s.paint)) copy.set(DataComponents.ITEM_MODEL, Paint.model(s.paint));
@@ -469,7 +504,34 @@ public final class Customize {
     /** Dyeable as it is drawn: a Skyblock leather look makes any item take a dye. */
     public static boolean dyeableAsStyled(ItemStack stack) {
         Style s = style(stack);
-        return dyeable(s == null || s.look == null ? stack : Looks.apply(stack.copy(), s.look));
+        ItemStack drawn = s == null || s.look == null ? stack : Looks.apply(stack.copy(), s.look);
+        return dyeable(drawn) || leatherPiece(slot(drawn)) != null;
+    }
+
+    /** The leather piece worn in this slot, or null off the body. */
+    static Item leatherPiece(EquipmentSlot slot) {
+        if (slot == null) return null;
+        return switch (slot) {
+            case HEAD -> Items.LEATHER_HELMET;
+            case CHEST -> Items.LEATHER_CHESTPLATE;
+            case LEGS -> Items.LEATHER_LEGGINGS;
+            case FEET -> Items.LEATHER_BOOTS;
+            default -> null;
+        };
+    }
+
+    /**
+     * The same piece as its leather counterpart, keeping its data, or the stack itself when
+     * it is not armour. The server's item_model has to go too, or the copy keeps drawing as
+     * chainmail with a tint nothing reads.
+     */
+    public static ItemStack asLeather(ItemStack stack) {
+        Item leather = leatherPiece(slot(stack));
+        if (leather == null || stack.is(leather)) return stack;
+        ItemStack out = stack.transmuteCopy(leather);
+        Identifier own = leather.components().get(DataComponents.ITEM_MODEL);
+        if (own != null) out.set(DataComponents.ITEM_MODEL, own);
+        return out;
     }
 
     /** The armour slot this item is worn in, or null. */

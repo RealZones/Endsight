@@ -60,7 +60,12 @@ public final class ProfileClient {
     public static synchronized CompletableFuture<JsonObject> catalog() {
         if (catalog == null || catalog.isCompletedExceptionally() || System.currentTimeMillis()-catalogAt > 6*3600_000) {
             catalogAt = System.currentTimeMillis();
-            catalog = get("https://dragsim.co/data/catalog.json", 8_000_000);
+            // The wiki adds the accessories the catalog lacks (WikiAccessories). Its content
+            // file is named by hash in the index. A failed wiki read leaves the catalog as is.
+            CompletableFuture<JsonObject> wiki = get("https://dragsim.co/data/wiki/index.json", 2_000_000)
+                    .thenCompose(index -> get("https://dragsim.co/data/wiki/" + ProfileData.text(index, "content", ""), 16_000_000))
+                    .exceptionally(error -> new JsonObject());
+            catalog = get("https://dragsim.co/data/catalog.json", 8_000_000).thenCombine(wiki, WikiAccessories::merge);
         }
         return catalog;
     }
@@ -79,6 +84,10 @@ public final class ProfileClient {
                     .exceptionally(error -> new JsonObject());
             CompletableFuture<JsonObject> catacombs = get("https://dsmnet.xyz/v1/profile-stats/board", 4_000_000)
                     .exceptionally(error -> new JsonObject());
+            // Dragsim keeps no Voidbound board; ours ranks the same tracked players by the XP
+            // their boss kills add up to (SlayerProgress).
+            CompletableFuture<JsonObject> voidbound = get("https://dsmnet.xyz/v1/profile-stats/board/voidbound", 4_000_000)
+                    .exceptionally(error -> new JsonObject());
             boards = get("https://dragsim.co/api/home", 2_000_000).exceptionally(error -> new JsonObject()).thenCombine(networth, (home, worth) -> {
                 JsonObject all = ProfileData.object(home, "boards").deepCopy();
                 if (worth.has("rows") && worth.get("rows").isJsonArray()) all.add("networth", worth.get("rows"));
@@ -87,17 +96,21 @@ public final class ProfileClient {
                         NAMES.include(ProfileData.text(row.getAsJsonObject(), "username", ""));
                 }
                 return all;
-            }).thenCombine(catacombs, (all, cata) -> {
-                if(cata.has("rows") && cata.get("rows").isJsonArray()) {
-                    all.add("catacombs_xp",cata.get("rows"));
-                    JsonObject info=new JsonObject();
-                    info.addProperty("tracked_players",ProfileData.integer(cata,"tracked_players",0));
-                    all.add("catacombs_info",info);
-                }
-                return all;
-            });
+            }).thenCombine(catacombs, (all, cata) -> tracked(all, "catacombs_xp", cata))
+              .thenCombine(voidbound, (all, board) -> tracked(all, "slayer_voidbound_xp", board));
         }
         return boards;
+    }
+
+    /** Adds one of our own tracked boards, with its player count under "<board>_info". */
+    private static JsonObject tracked(JsonObject all, String board, JsonObject source) {
+        if(source.has("rows") && source.get("rows").isJsonArray()) {
+            all.add(board,source.get("rows"));
+            JsonObject info=new JsonObject();
+            info.addProperty("tracked_players",ProfileData.integer(source,"tracked_players",0));
+            all.add(board+"_info",info);
+        }
+        return all;
     }
 
     /** A player's position on one board, or -1. A board ranks each player's best profile, so
@@ -180,10 +193,8 @@ public final class ProfileClient {
         JsonArray batch = new JsonArray();
         for (ProfileData.Item item : items) batch.add(item.raw());
         JsonObject body = new JsonObject(); body.add("items", batch);
-        // The networth service on the Endsight VPS (dragsim-prices/networth_service.py),
-        // public since 2026-10-23: dragsim.co's own pricing rules, gaps filled from craft
-        // cost, older sales and hand prices. It needs no key, so no secret enters the jar;
-        // it limits callers per minute instead. Plain HTTP by IP until there is a domain.
+        // Endsight's own networth prices: dragsim.co's rules, with the gaps filled from craft
+        // cost and older sales. Open to anyone, with a limit on calls per minute.
         HttpRequest request = HttpRequest.newBuilder(URI.create(PRICES))
                 .timeout(Duration.ofSeconds(45)).header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(body.toString())).build();

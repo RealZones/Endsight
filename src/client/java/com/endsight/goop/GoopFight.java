@@ -12,7 +12,7 @@ import java.util.regex.Pattern;
  *
  * Most of the fight moves on damage - Slime to Colony, Corruptor to Devourer - and has
  * nothing to count down. Three waits are the server's own clocks, measured in Fear's
- * recording of 2026-11-01 (thirteen fights, millisecond stamps):
+ * run of 2026-11-01 (thirteen fights, millisecond stamps):
  * <ul>
  * <li>A squeeze to the Rift Slime landing: 31.0-31.5 s. The boss bar's "The rift stirs ·
  *     30s" is the same wait started a second late. "The ground is shaking..." comes 15.5 s

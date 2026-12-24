@@ -72,17 +72,17 @@ public final class RevenantSpawnTiles {
 
     public static Module module() {
         return new Module("slayer.revenantTiles", "Revenant Spawn Tiles",
-                "Block ESP for repeated Revenant spawn tiles in the Crypts.", "Visual",
+                "Marks Revenant spawn tiles in the Crypts.", "Visual",
                 () -> enabled, v -> enabled = v,
-                List.of(new Setting.Slider("Show within", "Distance for nearby observed tiles.",
-                                12, 64, 4, () -> range, v -> range = v, "blocks"),
-                        new Setting.Color("Chroma colour", "Pick a base hue, or Chroma for full rainbow.",
+                List.of(new Setting.Slider("Show within", "How near a tile must be.",
+                                12, 64, 4, () -> range, v -> range = v, "m"),
+                        new Setting.Color("Chroma colour", "Pick a hue, or Chroma for rainbow.",
                                 () -> colour, v -> colour = v),
                         new Setting.Slider("Edge width", "Thickness of the block outline.",
                                 1, 5, 0.5, () -> width, v -> width = v, "px"),
                         new Setting.Toggle("Through walls", "Show the full box through nearby blocks.",
                                 () -> throughWalls, v -> throughWalls = v),
-                        new Setting.Toggle("Nearest tracer", "Line to the nearest tile; briefly follows the boss spawn.",
+                        new Setting.Toggle("Nearest tracer", "A line to the nearest tile.",
                                 () -> spawnTracer, v -> spawnTracer = v)));
     }
 
